@@ -1,0 +1,182 @@
+package com.mednotice.app.ui.today
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import com.mednotice.app.data.local.DoseLogEntity
+import com.mednotice.app.data.local.MedicationEntity
+import com.mednotice.app.data.model.DoseSource
+import com.mednotice.app.data.model.DoseStatus
+import com.mednotice.app.data.model.MedicationType
+import com.mednotice.app.data.repository.MedNoticeRepository
+import com.mednotice.app.domain.AsNeededDoseStatus
+import com.mednotice.app.domain.DoseIntervalCalculator
+import com.mednotice.app.domain.SampleDataSeeder
+import com.mednotice.app.domain.ScheduleCalculator
+import com.mednotice.app.domain.ScheduledDoseState
+import com.mednotice.app.domain.TodayScheduledDose
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+data class TodayUiState(
+  val isLoading: Boolean = true,
+  val dateSubtitle: String = "",
+  val scheduledDoses: List<TodayScheduledDose> = emptyList(),
+  val takenScheduledCount: Int = 0,
+  val totalScheduledCount: Int = 0,
+  val asNeededStatuses: List<AsNeededDoseStatus> = emptyList(),
+  val todayManualLogs: List<DoseLogEntity> = emptyList(),
+  val activeMedications: List<MedicationEntity> = emptyList(),
+  val hasAnyMedications: Boolean = false,
+)
+
+class TodayViewModel(
+  private val repository: MedNoticeRepository,
+) : ViewModel() {
+
+  private val dateFormatter = DateTimeFormatter.ofPattern("EEEE, MMMM d", Locale.getDefault())
+
+  private val minuteTicker = flow {
+    while (true) {
+      emit(ZonedDateTime.now())
+      delay(60_000L)
+    }
+  }
+
+  val uiState: StateFlow<TodayUiState> = combine(
+    repository.observeAllMedicationsWithSchedules(),
+    repository.observeAllDoseLogs(),
+    minuteTicker,
+  ) { medsWithSchedules, allLogs, now ->
+    val today = now.toLocalDate()
+    val nowMillis = now.toInstant().toEpochMilli()
+    val zoneId = now.zone
+
+    val scheduled = ScheduleCalculator.buildTodayDoses(medsWithSchedules, allLogs, now)
+    val takenCount = scheduled.count { it.state == ScheduledDoseState.TAKEN }
+
+    val activeMeds = medsWithSchedules.map { it.medication }.filter { it.isActive }
+    val prnStatuses = activeMeds
+      .filter { it.type == MedicationType.AS_NEEDED }
+      .map { med -> DoseIntervalCalculator.computeAsNeededStatus(med, allLogs, nowMillis, zoneId) }
+
+    val todayManual = allLogs.filter { log ->
+      val logDate = Instant.ofEpochMilli(log.takenAtMillis).atZone(zoneId).toLocalDate()
+      logDate == today && log.logSource != DoseSource.SCHEDULED
+    }
+
+    TodayUiState(
+      isLoading = false,
+      dateSubtitle = today.format(dateFormatter),
+      scheduledDoses = scheduled,
+      takenScheduledCount = takenCount,
+      totalScheduledCount = scheduled.size,
+      asNeededStatuses = prnStatuses,
+      todayManualLogs = todayManual,
+      activeMedications = activeMeds,
+      hasAnyMedications = medsWithSchedules.isNotEmpty(),
+    )
+  }.stateIn(
+    scope = viewModelScope,
+    started = SharingStarted.WhileSubscribed(5_000L),
+    initialValue = TodayUiState(),
+  )
+
+  fun markScheduledDose(dose: TodayScheduledDose, status: DoseStatus) {
+    viewModelScope.launch {
+      repository.markScheduledDose(
+        medicationId = dose.medication.id,
+        scheduleId = dose.schedule.id,
+        medicationName = dose.medication.name,
+        dosage = dose.medication.dosage,
+        status = status,
+        dateKey = dose.dateKey,
+        scheduledTimeMillis = dose.scheduledTimeMillis,
+      )
+    }
+  }
+
+  fun undoScheduledDose(dose: TodayScheduledDose) {
+    viewModelScope.launch {
+      repository.undoScheduledDose(dose.schedule.id, dose.dateKey)
+    }
+  }
+
+  fun quickLogAsNeeded(medication: MedicationEntity, onLogged: (Long) -> Unit = {}) {
+    viewModelScope.launch {
+      val logId = repository.logAsNeededDose(medication)
+      onLogged(logId)
+    }
+  }
+
+  fun logSavedDoseManual(
+    medication: MedicationEntity,
+    dosage: String,
+    takenAtMillis: Long,
+    notes: String,
+    onLogged: (Long) -> Unit = {},
+  ) {
+    viewModelScope.launch {
+      val logId = repository.logAsNeededDose(
+        medication = medication,
+        dosageOverride = dosage,
+        takenAtMillis = takenAtMillis,
+        notes = notes,
+      )
+      onLogged(logId)
+    }
+  }
+
+  fun logAdHocDose(
+    name: String,
+    dosage: String,
+    takenAtMillis: Long,
+    notes: String,
+    saveAsNeeded: Boolean,
+    minIntervalHours: Int?,
+    onLogged: (Long) -> Unit = {},
+  ) {
+    viewModelScope.launch {
+      val logId = repository.logAdHocManualDose(
+        medicationName = name,
+        dosage = dosage,
+        takenAtMillis = takenAtMillis,
+        notes = notes,
+        alsoSaveAsNeeded = saveAsNeeded,
+        minIntervalHours = minIntervalHours,
+      )
+      onLogged(logId)
+    }
+  }
+
+  fun deleteDoseLog(logId: Long) {
+    viewModelScope.launch {
+      repository.deleteDoseLog(logId)
+    }
+  }
+
+  fun loadSampleData() {
+    viewModelScope.launch {
+      SampleDataSeeder.seedDemoData(repository)
+    }
+  }
+
+  companion object {
+    fun factory(repository: MedNoticeRepository): ViewModelProvider.Factory =
+      object : ViewModelProvider.Factory {
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>): T =
+          TodayViewModel(repository) as T
+      }
+  }
+}

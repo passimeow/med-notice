@@ -1,0 +1,17 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Clean diagonal capsule pill centered in adaptive icon safe zone -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M67.4,34.6a13.5,13.5 0,0 0,-19.1 0L34.6,48.3a13.5,13.5 0,0 0,19.1 19.1l13.7,-13.7a13.5,13.5 0,0 0,0 -19.1z" />
+    <path
+        android:fillColor="#9EF2F0"
+        android:pathData="M48.3,34.6L41.45,41.45 L60.55,60.55 L67.4,53.7a13.5,13.5 0,0 0,0 -19.1a13.5,13.5 0,0 0,-19.1 0z" />
+    <!-- Subtle warm notification dot on top right of pill -->
+    <path
+        android:fillColor="#FFB870"
+        android:pathData="M73,31m-6,0a6,6 0,1 1,12 0a6,6 0,1 1,-12 0" />
+</vector>

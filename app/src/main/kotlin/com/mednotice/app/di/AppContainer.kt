@@ -1,0 +1,32 @@
+package com.mednotice.app.di
+
+import android.content.Context
+import com.mednotice.app.data.local.MedNoticeDatabase
+import com.mednotice.app.data.repository.MedNoticeRepository
+import com.mednotice.app.notifications.AndroidReminderScheduler
+import com.mednotice.app.notifications.NotificationHelper
+import com.mednotice.app.notifications.ReminderScheduler
+
+class AppContainer(context: Context) {
+  private val appContext = context.applicationContext
+
+  val database: MedNoticeDatabase by lazy {
+    MedNoticeDatabase.build(appContext)
+  }
+
+  val notificationHelper: NotificationHelper by lazy {
+    NotificationHelper(appContext)
+  }
+
+  val reminderScheduler: ReminderScheduler by lazy {
+    AndroidReminderScheduler(appContext)
+  }
+
+  val repository: MedNoticeRepository by lazy {
+    MedNoticeRepository(
+      database = database,
+      dao = database.medNoticeDao(),
+      reminderScheduler = reminderScheduler,
+    )
+  }
+}

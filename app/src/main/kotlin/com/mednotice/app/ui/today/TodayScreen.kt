@@ -1,0 +1,1053 @@
+package com.mednotice.app.ui.today
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Undo
+import androidx.compose.material.icons.rounded.AccessTime
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.Medication
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.NotificationsOff
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import com.mednotice.app.data.local.DoseLogEntity
+import com.mednotice.app.data.local.MedicationEntity
+import com.mednotice.app.data.local.ScheduleEntity
+import com.mednotice.app.data.model.DoseSource
+import com.mednotice.app.data.model.DoseStatus
+import com.mednotice.app.data.model.MedicationForm
+import com.mednotice.app.data.model.MedicationType
+import com.mednotice.app.domain.AsNeededDoseStatus
+import com.mednotice.app.domain.ScheduleCalculator
+import com.mednotice.app.domain.ScheduledDoseState
+import com.mednotice.app.domain.TodayScheduledDose
+import com.mednotice.app.ui.components.MedTagPalette
+import com.mednotice.app.ui.components.icon
+import com.mednotice.app.ui.theme.MedNoticeColors
+import com.mednotice.app.ui.theme.MedNoticeTheme
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TodayScreen(
+  uiState: TodayUiState,
+  needsNotificationPermission: Boolean,
+  onRequestNotificationPermission: () -> Unit,
+  onSendTestNotification: () -> Unit,
+  onMarkScheduledDose: (TodayScheduledDose, DoseStatus) -> Unit,
+  onUndoScheduledDose: (TodayScheduledDose) -> Unit,
+  onQuickLogAsNeeded: (MedicationEntity) -> Unit,
+  onOpenManualSheet: (MedicationEntity?) -> Unit,
+  onAddMedication: (MedicationType) -> Unit,
+  onLoadSampleData: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  var cooldownConfirmTarget by remember { mutableStateOf<AsNeededDoseStatus?>(null) }
+
+  Column(modifier = modifier.fillMaxSize()) {
+    TopAppBar(
+      title = {
+        Column {
+          Text(
+            text = "Med Notice",
+            style = MaterialTheme.typography.headlineMedium,
+          )
+          if (uiState.dateSubtitle.isNotBlank()) {
+            Text(
+              text = uiState.dateSubtitle,
+              style = MaterialTheme.typography.bodyMedium,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
+        }
+      },
+      actions = {
+        if (uiState.hasAnyMedications) {
+          IconButton(onClick = onSendTestNotification) {
+            Icon(
+              imageVector = Icons.Rounded.NotificationsActive,
+              contentDescription = "Send test reminder notification",
+              tint = MaterialTheme.colorScheme.primary,
+            )
+          }
+        }
+      },
+      colors = TopAppBarDefaults.topAppBarColors(
+        containerColor = MaterialTheme.colorScheme.background,
+      ),
+    )
+
+    if (uiState.isLoading) {
+      Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        CircularProgressIndicator()
+      }
+      return
+    }
+
+    LazyColumn(
+      modifier = Modifier.fillMaxSize(),
+      contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
+      verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+      if (needsNotificationPermission) {
+        item(key = "notif_banner") {
+          NotificationPermissionBanner(onEnable = onRequestNotificationPermission)
+        }
+      }
+
+      if (!uiState.hasAnyMedications && uiState.todayManualLogs.isEmpty()) {
+        item(key = "empty_home") {
+          EmptyTodayCard(
+            onAddScheduled = { onAddMedication(MedicationType.SCHEDULED) },
+            onAddAsNeeded = { onAddMedication(MedicationType.AS_NEEDED) },
+            onLogOneOff = { onOpenManualSheet(null) },
+            onLoadSample = onLoadSampleData,
+          )
+        }
+      } else {
+        item(key = "hero_summary") {
+          DailyProgressHeroCard(
+            takenCount = uiState.takenScheduledCount,
+            totalCount = uiState.totalScheduledCount,
+            manualCountToday = uiState.todayManualLogs.size,
+            onQuickManualClick = { onOpenManualSheet(null) },
+          )
+        }
+
+        // Quick Log · As-Needed (PRN) Section
+        if (uiState.asNeededStatuses.isNotEmpty()) {
+          item(key = "header_prn") {
+            SectionHeader(
+              title = "Quick Log · As-Needed",
+              actionLabel = "Add PRN",
+              onAction = { onAddMedication(MedicationType.AS_NEEDED) },
+            )
+          }
+
+          items(
+            items = uiState.asNeededStatuses,
+            key = { "prn_${it.medication.id}" },
+          ) { status ->
+            AsNeededQuickCard(
+              status = status,
+              onQuickTake = {
+                if (status.isInCooldown) {
+                  cooldownConfirmTarget = status
+                } else {
+                  onQuickLogAsNeeded(status.medication)
+                }
+              },
+              onLogWithDetails = { onOpenManualSheet(status.medication) },
+            )
+          }
+        }
+
+        // Scheduled Today Section
+        item(key = "header_scheduled") {
+          SectionHeader(
+            title = "Scheduled Today",
+            actionLabel = "Add Med",
+            onAction = { onAddMedication(MedicationType.SCHEDULED) },
+          )
+        }
+
+        if (uiState.scheduledDoses.isEmpty()) {
+          item(key = "no_scheduled_today") {
+            Surface(
+              shape = RoundedCornerShape(16.dp),
+              color = MaterialTheme.colorScheme.surfaceContainerLow,
+              modifier = Modifier.fillMaxWidth(),
+            ) {
+              Row(
+                modifier = Modifier.padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+              ) {
+                Icon(
+                  imageVector = Icons.Rounded.Schedule,
+                  contentDescription = null,
+                  tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                  text = "No scheduled reminders for today. Add a scheduled medication or log an as-needed dose anytime.",
+                  style = MaterialTheme.typography.bodyMedium,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+              }
+            }
+          }
+        } else {
+          items(
+            items = uiState.scheduledDoses,
+            key = { "sched_${it.schedule.id}_${it.dateKey}" },
+          ) { dose ->
+            ScheduledDoseCard(
+              dose = dose,
+              onTake = { onMarkScheduledDose(dose, DoseStatus.TAKEN) },
+              onSkip = { onMarkScheduledDose(dose, DoseStatus.SKIPPED) },
+              onUndo = { onUndoScheduledDose(dose) },
+            )
+          }
+        }
+
+        // Today's Manual / As-Needed Activity
+        if (uiState.todayManualLogs.isNotEmpty()) {
+          item(key = "header_manual_today") {
+            SectionHeader(
+              title = "Logged Manually Today",
+              actionLabel = null,
+              onAction = null,
+            )
+          }
+          items(
+            items = uiState.todayManualLogs,
+            key = { "manual_${it.id}" },
+          ) { log ->
+            TodayManualLogRow(log = log)
+          }
+        }
+      }
+    }
+  }
+
+  cooldownConfirmTarget?.let { target ->
+    AlertDialog(
+      onDismissRequest = { cooldownConfirmTarget = null },
+      title = { Text("Take ${target.medication.name} early?") },
+      text = {
+        Text(
+          "You logged ${target.medication.name} ${target.elapsedLabel} (${target.lastTakenClockLabel}). " +
+            "Your saved minimum interval is ${target.medication.minIntervalHours} hours " +
+            "(next recommended dose at ${target.nextSafeClockLabel}). Log this dose anyway?"
+        )
+      },
+      confirmButton = {
+        Button(
+          onClick = {
+            onQuickLogAsNeeded(target.medication)
+            cooldownConfirmTarget = null
+          }
+        ) {
+          Text("Log Anyway")
+        }
+      },
+      dismissButton = {
+        TextButton(onClick = { cooldownConfirmTarget = null }) {
+          Text("Cancel")
+        }
+      },
+    )
+  }
+}
+
+@Composable
+private fun NotificationPermissionBanner(onEnable: () -> Unit) {
+  Surface(
+    shape = RoundedCornerShape(16.dp),
+    color = MedNoticeColors.extended.warningContainer,
+    modifier = Modifier.fillMaxWidth(),
+  ) {
+    Row(
+      modifier = Modifier.padding(14.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+      Icon(
+        imageVector = Icons.Rounded.NotificationsOff,
+        contentDescription = null,
+        tint = MedNoticeColors.extended.onWarningContainer,
+      )
+      Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+          text = "Reminders are muted",
+          style = MaterialTheme.typography.titleSmall,
+          color = MedNoticeColors.extended.onWarningContainer,
+        )
+        Text(
+          text = "Allow notifications so Med Notice can alert you when doses are due.",
+          style = MaterialTheme.typography.bodyMedium,
+          color = MedNoticeColors.extended.onWarningContainer,
+        )
+      }
+      FilledTonalButton(onClick = onEnable) {
+        Text("Allow")
+      }
+    }
+  }
+}
+
+@Composable
+private fun DailyProgressHeroCard(
+  takenCount: Int,
+  totalCount: Int,
+  manualCountToday: Int,
+  onQuickManualClick: () -> Unit,
+) {
+  val progress = if (totalCount > 0) takenCount.toFloat() / totalCount.toFloat() else 1f
+  val headline = when {
+    totalCount == 0 -> "As-Needed Tracking Ready"
+    takenCount == totalCount -> "All scheduled doses taken!"
+    else -> "$takenCount of $totalCount scheduled taken"
+  }
+  val subtitle = buildString {
+    if (totalCount > 0) {
+      val remaining = (totalCount - takenCount).coerceAtLeast(0)
+      if (remaining > 0) append("$remaining remaining today")
+      else append("Great job staying on track")
+    } else {
+      append("Tap below to log any medication you took")
+    }
+    if (manualCountToday > 0) {
+      append(" · $manualCountToday manual ")
+      append(if (manualCountToday == 1) "log" else "logs")
+    }
+  }
+
+  Surface(
+    shape = RoundedCornerShape(22.dp),
+    color = MaterialTheme.colorScheme.primary,
+    contentColor = MaterialTheme.colorScheme.onPrimary,
+    modifier = Modifier.fillMaxWidth(),
+  ) {
+    Row(
+      modifier = Modifier.padding(18.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+      Box(contentAlignment = Alignment.Center, modifier = Modifier.size(60.dp)) {
+        CircularProgressIndicator(
+          progress = { progress },
+          modifier = Modifier.size(60.dp),
+          color = MaterialTheme.colorScheme.primaryContainer,
+          trackColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.22f),
+          strokeWidth = 6.dp,
+        )
+        if (totalCount > 0 && takenCount == totalCount) {
+          Icon(
+            imageVector = Icons.Rounded.Check,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onPrimary,
+            modifier = Modifier.size(26.dp),
+          )
+        } else {
+          Text(
+            text = if (totalCount > 0) "${(progress * 100).toInt()}%" else "PRN",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onPrimary,
+          )
+        }
+      }
+
+      Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+          text = headline,
+          style = MaterialTheme.typography.titleLarge,
+          color = MaterialTheme.colorScheme.onPrimary,
+        )
+        Text(
+          text = subtitle,
+          style = MaterialTheme.typography.bodyMedium,
+          color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.88f),
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Surface(
+          onClick = onQuickManualClick,
+          shape = RoundedCornerShape(10.dp),
+          color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.16f),
+          contentColor = MaterialTheme.colorScheme.onPrimary,
+        ) {
+          Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+          ) {
+            Icon(
+              imageVector = Icons.Rounded.EditNote,
+              contentDescription = null,
+              modifier = Modifier.size(16.dp),
+            )
+            Text(
+              text = "Log custom / earlier dose",
+              style = MaterialTheme.typography.labelMedium,
+            )
+          }
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun AsNeededQuickCard(
+  status: AsNeededDoseStatus,
+  onQuickTake: () -> Unit,
+  onLogWithDetails: () -> Unit,
+) {
+  val accentColor = MedTagPalette.colorFor(status.medication.colorTag)
+  Surface(
+    shape = RoundedCornerShape(18.dp),
+    color = MaterialTheme.colorScheme.surfaceContainerLowest,
+    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
+    modifier = Modifier.fillMaxWidth(),
+  ) {
+    Column(
+      modifier = Modifier.padding(14.dp),
+      verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+      ) {
+        Box(
+          modifier = Modifier
+            .size(42.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(accentColor.copy(alpha = 0.14f)),
+          contentAlignment = Alignment.Center,
+        ) {
+          Icon(
+            imageVector = status.medication.form.icon(),
+            contentDescription = null,
+            tint = accentColor,
+            modifier = Modifier.size(22.dp),
+          )
+        }
+
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+          Text(
+            text = status.medication.name,
+            style = MaterialTheme.typography.titleMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+          Text(
+            text = buildString {
+              append(status.medication.dosage)
+              if (status.medication.minIntervalHours != null) {
+                append(" · ${status.medication.minIntervalHours}h min")
+              }
+              if (status.dosesTakenLast24Hours > 0) {
+                append(" · ${status.dosesTakenLast24Hours} in 24h")
+              }
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+        }
+
+        FilledTonalIconButton(
+          onClick = onLogWithDetails,
+          modifier = Modifier.size(40.dp),
+        ) {
+          Icon(
+            imageVector = Icons.Rounded.AccessTime,
+            contentDescription = "Log earlier time or add note",
+            modifier = Modifier.size(20.dp),
+          )
+        }
+
+        Button(
+          onClick = onQuickTake,
+          shape = RoundedCornerShape(12.dp),
+          contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+          colors = ButtonDefaults.buttonColors(
+            containerColor = if (status.isInCooldown) {
+              MaterialTheme.colorScheme.secondaryContainer
+            } else {
+              MaterialTheme.colorScheme.tertiary
+            },
+            contentColor = if (status.isInCooldown) {
+              MaterialTheme.colorScheme.onSecondaryContainer
+            } else {
+              MaterialTheme.colorScheme.onTertiary
+            },
+          ),
+        ) {
+          Icon(
+            imageVector = Icons.Rounded.Add,
+            contentDescription = null,
+            modifier = Modifier.size(16.dp),
+          )
+          Spacer(modifier = Modifier.width(4.dp))
+          Text("Take", style = MaterialTheme.typography.labelLarge)
+        }
+      }
+
+      // Last-taken & Next-safe-dose status footer strip
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        val lastTakenText = when {
+          status.elapsedLabel == null -> "No doses logged yet"
+          status.elapsedLabel.startsWith("Yesterday") || status.lastTakenClockLabel == null || status.elapsedLabel == status.lastTakenClockLabel ->
+            "Last taken ${status.elapsedLabel}"
+          else -> "Last taken ${status.elapsedLabel} (${status.lastTakenClockLabel})"
+        }
+        Text(
+          text = lastTakenText,
+          style = MaterialTheme.typography.bodyMedium,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+          modifier = Modifier.weight(1f),
+        )
+
+        if (status.isInCooldown && status.nextSafeClockLabel != null) {
+          StatusPill(
+            text = "Next at ${status.nextSafeClockLabel}",
+            containerColor = MedNoticeColors.extended.warningContainer,
+            contentColor = MedNoticeColors.extended.onWarningContainer,
+          )
+        } else if (status.lastTakenAtMillis != null && status.medication.minIntervalHours != null) {
+          StatusPill(
+            text = "Ready to take",
+            containerColor = MedNoticeColors.extended.successContainer,
+            contentColor = MedNoticeColors.extended.onSuccessContainer,
+          )
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun ScheduledDoseCard(
+  dose: TodayScheduledDose,
+  onTake: () -> Unit,
+  onSkip: () -> Unit,
+  onUndo: () -> Unit,
+) {
+  val accentColor = MedTagPalette.colorFor(dose.medication.colorTag)
+  val isDone = dose.state == ScheduledDoseState.TAKEN || dose.state == ScheduledDoseState.SKIPPED
+
+  Surface(
+    shape = RoundedCornerShape(18.dp),
+    color = if (isDone) {
+      MaterialTheme.colorScheme.surfaceContainerLow
+    } else {
+      MaterialTheme.colorScheme.surfaceContainerLowest
+    },
+    border = BorderStroke(
+      width = 1.dp,
+      color = when (dose.state) {
+        ScheduledDoseState.OVERDUE -> MaterialTheme.colorScheme.error.copy(alpha = 0.45f)
+        ScheduledDoseState.DUE -> MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+        else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+      },
+    ),
+    modifier = Modifier.fillMaxWidth(),
+  ) {
+    Column(
+      modifier = Modifier.padding(14.dp),
+      verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+      ) {
+        // Time Badge Column
+        Surface(
+          shape = RoundedCornerShape(12.dp),
+          color = accentColor.copy(alpha = if (isDone) 0.08f else 0.14f),
+        ) {
+          Text(
+            text = dose.formattedTime,
+            style = MaterialTheme.typography.labelLarge,
+            color = if (isDone) MaterialTheme.colorScheme.onSurfaceVariant else accentColor,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+          )
+        }
+
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+          Text(
+            text = dose.medication.name,
+            style = MaterialTheme.typography.titleMedium,
+            color = if (isDone) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+          Text(
+            text = buildString {
+              append(dose.medication.dosage)
+              if (dose.medication.instructions.isNotBlank()) {
+                append(" · ")
+                append(dose.medication.instructions)
+              }
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+        }
+
+        when (dose.state) {
+          ScheduledDoseState.TAKEN -> StatusPill(
+            text = dose.loggedDose?.let { "Taken ${ScheduleCalculator.formatTimeMillis(it.takenAtMillis)}" } ?: "Taken",
+            containerColor = MedNoticeColors.extended.successContainer,
+            contentColor = MedNoticeColors.extended.onSuccessContainer,
+          )
+          ScheduledDoseState.SKIPPED -> StatusPill(
+            text = "Skipped",
+            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+          ScheduledDoseState.OVERDUE -> StatusPill(
+            text = "Overdue",
+            containerColor = MaterialTheme.colorScheme.errorContainer,
+            contentColor = MaterialTheme.colorScheme.onErrorContainer,
+          )
+          ScheduledDoseState.DUE -> StatusPill(
+            text = "Due now",
+            containerColor = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+          )
+          ScheduledDoseState.UPCOMING -> StatusPill(
+            text = "Upcoming",
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+      }
+
+      if (isDone) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.End,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          TextButton(
+            onClick = onUndo,
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+            modifier = Modifier.height(32.dp),
+          ) {
+            Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(modifier = Modifier.width(4.dp))
+            Text("Undo", style = MaterialTheme.typography.labelMedium)
+          }
+        }
+      } else {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          Button(
+            onClick = onTake,
+            modifier = Modifier.weight(1f),
+            shape = RoundedCornerShape(12.dp),
+            contentPadding = PaddingValues(vertical = 8.dp),
+          ) {
+            Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(modifier = Modifier.width(6.dp))
+            Text("Mark Taken", style = MaterialTheme.typography.labelLarge)
+          }
+          OutlinedButton(
+            onClick = onSkip,
+            shape = RoundedCornerShape(12.dp),
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+          ) {
+            Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(modifier = Modifier.width(4.dp))
+            Text("Skip")
+          }
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun TodayManualLogRow(log: DoseLogEntity) {
+  Surface(
+    shape = RoundedCornerShape(14.dp),
+    color = MaterialTheme.colorScheme.surfaceContainerLowest,
+    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+    modifier = Modifier.fillMaxWidth(),
+  ) {
+    Row(
+      modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+      Box(
+        modifier = Modifier
+          .size(10.dp)
+          .clip(CircleShape)
+          .background(MaterialTheme.colorScheme.tertiary),
+      )
+      Column(modifier = Modifier.weight(1f)) {
+        Text(
+          text = "${log.medicationName}${if (log.dosage.isNotBlank()) " · ${log.dosage}" else ""}",
+          style = MaterialTheme.typography.titleSmall,
+        )
+        if (log.notes.isNotBlank()) {
+          Text(
+            text = log.notes,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+      }
+      Text(
+        text = ScheduleCalculator.formatTimeMillis(log.takenAtMillis),
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.primary,
+      )
+    }
+  }
+}
+
+@Composable
+private fun EmptyTodayCard(
+  onAddScheduled: () -> Unit,
+  onAddAsNeeded: () -> Unit,
+  onLogOneOff: () -> Unit,
+  onLoadSample: () -> Unit,
+) {
+  Surface(
+    shape = RoundedCornerShape(24.dp),
+    color = MaterialTheme.colorScheme.surfaceContainerLowest,
+    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+    modifier = Modifier.fillMaxWidth(),
+  ) {
+    Column(
+      modifier = Modifier.padding(24.dp),
+      horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+      Box(
+        modifier = Modifier
+          .size(64.dp)
+          .clip(CircleShape)
+          .background(MaterialTheme.colorScheme.primaryContainer),
+        contentAlignment = Alignment.Center,
+      ) {
+        Icon(
+          imageVector = Icons.Rounded.Medication,
+          contentDescription = null,
+          tint = MaterialTheme.colorScheme.primary,
+          modifier = Modifier.size(34.dp),
+        )
+      }
+
+      Text(
+        text = "Welcome to Med Notice",
+        style = MaterialTheme.typography.headlineSmall,
+      )
+      Text(
+        text = "Set up daily medication reminders, or add as-needed medications like Advil for 1-tap logging and last-taken tracking.",
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+
+      Button(
+        onClick = onAddScheduled,
+        modifier = Modifier.fillMaxWidth().height(48.dp),
+        shape = RoundedCornerShape(14.dp),
+      ) {
+        Icon(Icons.Rounded.Schedule, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(modifier = Modifier.width(8.dp))
+        Text("Add Scheduled Medication")
+      }
+
+      FilledTonalButton(
+        onClick = onAddAsNeeded,
+        modifier = Modifier.fillMaxWidth().height(48.dp),
+        shape = RoundedCornerShape(14.dp),
+      ) {
+        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(modifier = Modifier.width(8.dp))
+        Text("Add As-Needed Med (e.g. Advil)")
+      }
+
+      OutlinedButton(
+        onClick = onLogOneOff,
+        modifier = Modifier.fillMaxWidth().height(46.dp),
+        shape = RoundedCornerShape(14.dp),
+      ) {
+        Text("Log a One-Off Dose Now")
+      }
+
+      TextButton(onClick = onLoadSample) {
+        Text("Load sample medications to explore")
+      }
+    }
+  }
+}
+
+@Composable
+private fun SectionHeader(
+  title: String,
+  actionLabel: String?,
+  onAction: (() -> Unit)?,
+) {
+  Row(
+    modifier = Modifier
+      .fillMaxWidth()
+      .padding(top = 4.dp),
+    horizontalArrangement = Arrangement.SpaceBetween,
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Text(
+      text = title,
+      style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+      color = MaterialTheme.colorScheme.onBackground,
+    )
+    if (actionLabel != null && onAction != null) {
+      TextButton(
+        onClick = onAction,
+        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+      ) {
+        Text(actionLabel, style = MaterialTheme.typography.labelLarge)
+      }
+    }
+  }
+}
+
+@Composable
+internal fun StatusPill(
+  text: String,
+  containerColor: Color,
+  contentColor: Color,
+) {
+  Surface(
+    shape = RoundedCornerShape(999.dp),
+    color = containerColor,
+  ) {
+    Text(
+      text = text,
+      style = MaterialTheme.typography.labelSmall,
+      color = contentColor,
+      modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+    )
+  }
+}
+
+@Preview(showBackground = true, showSystemUi = true, name = "Today — Populated")
+@Composable
+fun TodayScreenPopulatedPreview() {
+  val lisinopril = MedicationEntity(
+    id = 1L,
+    name = "Lisinopril",
+    dosage = "10 mg",
+    form = MedicationForm.TABLET,
+    type = MedicationType.SCHEDULED,
+    instructions = "Morning with water",
+    colorTag = 0,
+  )
+  val vitaminD = MedicationEntity(
+    id = 2L,
+    name = "Vitamin D3",
+    dosage = "2000 IU",
+    form = MedicationForm.CAPSULE,
+    type = MedicationType.SCHEDULED,
+    instructions = "With breakfast",
+    colorTag = 2,
+  )
+  val magnesium = MedicationEntity(
+    id = 3L,
+    name = "Magnesium Glycinate",
+    dosage = "200 mg",
+    form = MedicationForm.CAPSULE,
+    type = MedicationType.SCHEDULED,
+    instructions = "Before bed",
+    colorTag = 4,
+  )
+  val advil = MedicationEntity(
+    id = 4L,
+    name = "Advil (Ibuprofen)",
+    dosage = "200 mg",
+    form = MedicationForm.TABLET,
+    type = MedicationType.AS_NEEDED,
+    minIntervalHours = 6,
+    colorTag = 1,
+  )
+  val zyrtec = MedicationEntity(
+    id = 5L,
+    name = "Zyrtec",
+    dosage = "10 mg",
+    form = MedicationForm.TABLET,
+    type = MedicationType.AS_NEEDED,
+    minIntervalHours = 24,
+    colorTag = 3,
+  )
+
+  val state = TodayUiState(
+    isLoading = false,
+    dateSubtitle = "Tuesday, December 1",
+    takenScheduledCount = 1,
+    totalScheduledCount = 3,
+    hasAnyMedications = true,
+    asNeededStatuses = listOf(
+      AsNeededDoseStatus(
+        medication = advil,
+        lastTakenAtMillis = 1764623700000L,
+        lastTakenDosage = "200 mg",
+        elapsedLabel = "2h 15m ago",
+        lastTakenClockLabel = "3:15 PM",
+        nextSafeAtMillis = 1764645300000L,
+        nextSafeClockLabel = "9:15 PM",
+        remainingCooldownLabel = "3h 45m",
+        isInCooldown = true,
+        dosesTakenLast24Hours = 1,
+      ),
+      AsNeededDoseStatus(
+        medication = zyrtec,
+        lastTakenAtMillis = 1764500000000L,
+        lastTakenDosage = "10 mg",
+        elapsedLabel = "Yesterday at 9:00 AM",
+        lastTakenClockLabel = "Yesterday 9:00 AM",
+        nextSafeAtMillis = 1764586400000L,
+        nextSafeClockLabel = "9:00 AM",
+        remainingCooldownLabel = null,
+        isInCooldown = false,
+        dosesTakenLast24Hours = 0,
+      ),
+    ),
+    scheduledDoses = listOf(
+      TodayScheduledDose(
+        medication = lisinopril,
+        schedule = ScheduleEntity(id = 1L, medicationId = 1L, hour = 8, minute = 0),
+        dateKey = "2026-12-01",
+        scheduledTimeMillis = 1764597600000L,
+        formattedTime = "8:00 AM",
+        state = ScheduledDoseState.TAKEN,
+        loggedDose = DoseLogEntity(
+          id = 1L,
+          medicationId = 1L,
+          scheduleId = 1L,
+          medicationName = "Lisinopril",
+          dosage = "10 mg",
+          status = DoseStatus.TAKEN,
+          takenAtMillis = 1764597900000L,
+        ),
+      ),
+      TodayScheduledDose(
+        medication = vitaminD,
+        schedule = ScheduleEntity(id = 2L, medicationId = 2L, hour = 17, minute = 30),
+        dateKey = "2026-12-01",
+        scheduledTimeMillis = 1764631800000L,
+        formattedTime = "5:30 PM",
+        state = ScheduledDoseState.DUE,
+        loggedDose = null,
+      ),
+      TodayScheduledDose(
+        medication = magnesium,
+        schedule = ScheduleEntity(id = 3L, medicationId = 3L, hour = 21, minute = 30),
+        dateKey = "2026-12-01",
+        scheduledTimeMillis = 1764646200000L,
+        formattedTime = "9:30 PM",
+        state = ScheduledDoseState.UPCOMING,
+        loggedDose = null,
+      ),
+    ),
+    todayManualLogs = listOf(
+      DoseLogEntity(
+        id = 10L,
+        medicationId = 4L,
+        medicationName = "Advil (Ibuprofen)",
+        dosage = "200 mg",
+        status = DoseStatus.TAKEN,
+        logSource = DoseSource.AS_NEEDED,
+        takenAtMillis = 1764623700000L,
+        notes = "Afternoon headache",
+      )
+    ),
+  )
+
+  MedNoticeTheme {
+    Surface(color = MaterialTheme.colorScheme.background) {
+      TodayScreen(
+        uiState = state,
+        needsNotificationPermission = false,
+        onRequestNotificationPermission = {},
+        onSendTestNotification = {},
+        onMarkScheduledDose = { _, _ -> },
+        onUndoScheduledDose = {},
+        onQuickLogAsNeeded = {},
+        onOpenManualSheet = {},
+        onAddMedication = {},
+        onLoadSampleData = {},
+      )
+    }
+  }
+}
+
+@Preview(showBackground = true, showSystemUi = true, name = "Today — Empty")
+@Composable
+fun TodayScreenEmptyPreview() {
+  MedNoticeTheme {
+    Surface(color = MaterialTheme.colorScheme.background) {
+      TodayScreen(
+        uiState = TodayUiState(
+          isLoading = false,
+          dateSubtitle = "Tuesday, December 1",
+          hasAnyMedications = false,
+        ),
+        needsNotificationPermission = true,
+        onRequestNotificationPermission = {},
+        onSendTestNotification = {},
+        onMarkScheduledDose = { _, _ -> },
+        onUndoScheduledDose = {},
+        onQuickLogAsNeeded = {},
+        onOpenManualSheet = {},
+        onAddMedication = {},
+        onLoadSampleData = {},
+      )
+    }
+  }
+}

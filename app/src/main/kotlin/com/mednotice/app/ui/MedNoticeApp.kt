@@ -1,0 +1,412 @@
+package com.mednotice.app.ui
+
+import android.Manifest
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Medication
+import androidx.compose.material.icons.rounded.Today
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.mednotice.app.data.local.MedicationEntity
+import com.mednotice.app.data.model.DoseStatus
+import com.mednotice.app.data.model.MedicationType
+import com.mednotice.app.di.AppContainer
+import com.mednotice.app.domain.ScheduledDoseState
+import com.mednotice.app.ui.components.ExportHistorySheet
+import com.mednotice.app.ui.components.ManualDoseSheet
+import com.mednotice.app.ui.history.HistoryScreen
+import com.mednotice.app.ui.history.HistoryViewModel
+import com.mednotice.app.ui.medications.AddEditMedicationScreen
+import com.mednotice.app.ui.medications.AddEditMedicationViewModel
+import com.mednotice.app.ui.medications.MedicationsScreen
+import com.mednotice.app.ui.medications.MedicationsViewModel
+import com.mednotice.app.ui.today.TodayScreen
+import com.mednotice.app.ui.today.TodayViewModel
+import kotlinx.coroutines.launch
+import java.io.File
+
+private enum class BottomTab(val label: String, val icon: ImageVector) {
+  TODAY("Today", Icons.Rounded.Today),
+  MEDICATIONS("Medications", Icons.Rounded.Medication),
+  HISTORY("History", Icons.Rounded.History),
+}
+
+private data class EditorTarget(
+  val medicationId: Long?,
+  val initialType: MedicationType,
+  val sessionKey: Int,
+)
+
+@Composable
+fun MedNoticeApp(
+  container: AppContainer,
+  modifier: Modifier = Modifier,
+) {
+  val context = LocalContext.current
+  val scope = rememberCoroutineScope()
+  val snackbarHostState = remember { SnackbarHostState() }
+
+  val todayViewModel: TodayViewModel = viewModel(
+    factory = TodayViewModel.factory(container.repository)
+  )
+  val medicationsViewModel: MedicationsViewModel = viewModel(
+    factory = MedicationsViewModel.factory(container.repository)
+  )
+  val historyViewModel: HistoryViewModel = viewModel(
+    factory = HistoryViewModel.factory(container.repository)
+  )
+
+  val todayState by todayViewModel.uiState.collectAsStateWithLifecycle()
+  val medicationsState by medicationsViewModel.uiState.collectAsStateWithLifecycle()
+  val historyState by historyViewModel.uiState.collectAsStateWithLifecycle()
+
+  var currentTab by remember { mutableStateOf(BottomTab.TODAY) }
+  var editorTarget by remember { mutableStateOf<EditorTarget?>(null) }
+  var editorSessionCounter by remember { mutableStateOf(0) }
+
+  var showManualSheet by remember { mutableStateOf(false) }
+  var manualSheetPreselectedMed by remember { mutableStateOf<MedicationEntity?>(null) }
+  var showExportSheet by remember { mutableStateOf(false) }
+
+  var hasNotificationPermission by remember {
+    mutableStateOf(container.notificationHelper.hasNotificationPermission())
+  }
+  val permissionLauncher = rememberLauncherForActivityResult(
+    contract = ActivityResultContracts.RequestPermission(),
+  ) { granted ->
+    hasNotificationPermission = granted || container.notificationHelper.hasNotificationPermission()
+    if (granted) {
+      scope.launch {
+        snackbarHostState.showSnackbar("Medication reminders enabled")
+      }
+    }
+  }
+
+  val requestNotificationPermission: () -> Unit = {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+      permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+    } else {
+      hasNotificationPermission = container.notificationHelper.hasNotificationPermission()
+    }
+  }
+
+  fun openEditor(medicationId: Long?, initialType: MedicationType = MedicationType.SCHEDULED) {
+    editorSessionCounter += 1
+    editorTarget = EditorTarget(medicationId, initialType, editorSessionCounter)
+  }
+
+  fun showDoseLoggedSnackbar(medName: String, logId: Long) {
+    scope.launch {
+      val result = snackbarHostState.showSnackbar(
+        message = "Logged $medName",
+        actionLabel = "Undo",
+        duration = SnackbarDuration.Short,
+      )
+      if (result == SnackbarResult.ActionPerformed) {
+        todayViewModel.deleteDoseLog(logId)
+      }
+    }
+  }
+
+  // Full-screen Add / Edit Medication flow
+  val activeEditor = editorTarget
+  if (activeEditor != null) {
+    BackHandler { editorTarget = null }
+    val editorViewModel: AddEditMedicationViewModel = viewModel(
+      key = "editor_${activeEditor.sessionKey}",
+      factory = AddEditMedicationViewModel.factory(
+        repository = container.repository,
+        editMedicationId = activeEditor.medicationId,
+        initialType = activeEditor.initialType,
+      ),
+    )
+    val editorState by editorViewModel.uiState.collectAsStateWithLifecycle()
+    AddEditMedicationScreen(
+      uiState = editorState,
+      onBack = { editorTarget = null },
+      onNameChange = editorViewModel::updateName,
+      onDosageChange = editorViewModel::updateDosage,
+      onFormChange = editorViewModel::updateForm,
+      onTypeChange = editorViewModel::updateType,
+      onMinIntervalChange = editorViewModel::updateMinInterval,
+      onInstructionsChange = editorViewModel::updateInstructions,
+      onColorTagChange = editorViewModel::updateColorTag,
+      onAddScheduleTime = editorViewModel::addScheduleTime,
+      onRemoveScheduleTime = editorViewModel::removeScheduleTime,
+      onUpdateScheduleTime = editorViewModel::updateScheduleTime,
+      onToggleScheduleDay = editorViewModel::toggleScheduleDay,
+      onSetScheduleDaysMask = editorViewModel::setScheduleDaysMask,
+      onSave = {
+        editorViewModel.save {
+          editorTarget = null
+          scope.launch {
+            snackbarHostState.showSnackbar("Medication saved")
+          }
+        }
+      },
+      onDelete = {
+        editorViewModel.delete {
+          editorTarget = null
+          scope.launch {
+            snackbarHostState.showSnackbar("Medication deleted (history preserved)")
+          }
+        }
+      },
+    )
+    return
+  }
+
+  Scaffold(
+    modifier = modifier.fillMaxSize(),
+    containerColor = MaterialTheme.colorScheme.background,
+    snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+    floatingActionButton = {
+      when (currentTab) {
+        BottomTab.TODAY, BottomTab.HISTORY -> {
+          ExtendedFloatingActionButton(
+            onClick = {
+              manualSheetPreselectedMed = null
+              showManualSheet = true
+            },
+            shape = RoundedCornerShape(16.dp),
+            containerColor = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary,
+            icon = { Icon(Icons.Rounded.EditNote, contentDescription = null) },
+            text = { Text("Log Dose") },
+          )
+        }
+        BottomTab.MEDICATIONS -> {
+          ExtendedFloatingActionButton(
+            onClick = { openEditor(medicationId = null, initialType = MedicationType.SCHEDULED) },
+            shape = RoundedCornerShape(16.dp),
+            containerColor = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary,
+            icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
+            text = { Text("Add Med") },
+          )
+        }
+      }
+    },
+    bottomBar = {
+      NavigationBar(
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+      ) {
+        BottomTab.entries.forEach { tab ->
+          NavigationBarItem(
+            selected = currentTab == tab,
+            onClick = { currentTab = tab },
+            icon = { Icon(tab.icon, contentDescription = tab.label) },
+            label = { Text(tab.label) },
+          )
+        }
+      }
+    },
+  ) { innerPadding ->
+    Box(
+      modifier = Modifier
+        .fillMaxSize()
+        .padding(innerPadding),
+    ) {
+      when (currentTab) {
+        BottomTab.TODAY -> {
+          TodayScreen(
+            uiState = todayState,
+            needsNotificationPermission = !hasNotificationPermission,
+            onRequestNotificationPermission = requestNotificationPermission,
+            onSendTestNotification = {
+              if (!container.notificationHelper.hasNotificationPermission()) {
+                requestNotificationPermission()
+              } else {
+                val sampleDose = todayState.scheduledDoses.firstOrNull {
+                  it.state != ScheduledDoseState.TAKEN
+                } ?: todayState.scheduledDoses.firstOrNull()
+                container.notificationHelper.showDoseReminder(
+                  medicationId = sampleDose?.medication?.id ?: 0L,
+                  scheduleId = sampleDose?.schedule?.id ?: 999L,
+                  medicationName = sampleDose?.medication?.name ?: "Lisinopril",
+                  dosage = sampleDose?.medication?.dosage ?: "10 mg",
+                  scheduledTimeText = sampleDose?.formattedTime ?: "Now",
+                  isSnooze = false,
+                )
+                scope.launch {
+                  snackbarHostState.showSnackbar("Test reminder sent — pull down notifications to try Taken / Snooze / Skip")
+                }
+              }
+            },
+            onMarkScheduledDose = { dose, status ->
+              todayViewModel.markScheduledDose(dose, status)
+              scope.launch {
+                val verb = if (status == DoseStatus.TAKEN) "Marked taken" else "Skipped"
+                snackbarHostState.showSnackbar("$verb: ${dose.medication.name}")
+              }
+            },
+            onUndoScheduledDose = todayViewModel::undoScheduledDose,
+            onQuickLogAsNeeded = { med ->
+              todayViewModel.quickLogAsNeeded(med) { logId ->
+                showDoseLoggedSnackbar(med.name, logId)
+              }
+            },
+            onOpenManualSheet = { med ->
+              manualSheetPreselectedMed = med
+              showManualSheet = true
+            },
+            onAddMedication = { type -> openEditor(medicationId = null, initialType = type) },
+            onLoadSampleData = {
+              todayViewModel.loadSampleData()
+              scope.launch {
+                snackbarHostState.showSnackbar("Loaded sample medications")
+              }
+            },
+          )
+        }
+
+        BottomTab.MEDICATIONS -> {
+          MedicationsScreen(
+            uiState = medicationsState,
+            onSelectFilter = medicationsViewModel::setFilter,
+            onToggleActive = medicationsViewModel::toggleActive,
+            onEditMedication = { medId -> openEditor(medicationId = medId) },
+            onQuickLogMedication = { med ->
+              manualSheetPreselectedMed = med
+              showManualSheet = true
+            },
+            onAddMedication = { openEditor(medicationId = null, initialType = MedicationType.SCHEDULED) },
+          )
+        }
+
+        BottomTab.HISTORY -> {
+          HistoryScreen(
+            uiState = historyState,
+            onSearchQueryChange = historyViewModel::setSearchQuery,
+            onSelectMedicationFilter = historyViewModel::selectMedicationFilter,
+            onDeleteLog = { log ->
+              historyViewModel.deleteDoseLog(log.id)
+              scope.launch {
+                snackbarHostState.showSnackbar("Removed ${log.medicationName} entry")
+              }
+            },
+            onOpenExport = { showExportSheet = true },
+          )
+        }
+      }
+    }
+  }
+
+  if (showManualSheet) {
+    val prnStatusMap = remember(todayState.asNeededStatuses) {
+      todayState.asNeededStatuses.associateBy { it.medication.id }
+    }
+    ManualDoseSheet(
+      savedMedications = todayState.activeMedications,
+      asNeededStatuses = prnStatusMap,
+      preselectedMedication = manualSheetPreselectedMed,
+      onDismiss = { showManualSheet = false },
+      onSubmitSaved = { med, dosage, takenAtMillis, notes ->
+        showManualSheet = false
+        todayViewModel.logSavedDoseManual(med, dosage, takenAtMillis, notes) { logId ->
+          showDoseLoggedSnackbar(med.name, logId)
+        }
+      },
+      onSubmitAdHoc = { name, dosage, takenAtMillis, notes, saveAsNeeded, minIntervalHours ->
+        showManualSheet = false
+        todayViewModel.logAdHocDose(
+          name = name,
+          dosage = dosage,
+          takenAtMillis = takenAtMillis,
+          notes = notes,
+          saveAsNeeded = saveAsNeeded,
+          minIntervalHours = minIntervalHours,
+        ) { logId ->
+          showDoseLoggedSnackbar(name, logId)
+        }
+      },
+    )
+  }
+
+  if (showExportSheet) {
+    ExportHistorySheet(
+      medications = historyState.allMedications,
+      allLogs = historyState.allLogs,
+      onDismiss = { showExportSheet = false },
+      onShareDoctorSummary = { summaryText ->
+        showExportSheet = false
+        sharePlainText(context, summaryText)
+      },
+      onCopyDoctorSummary = { summaryText ->
+        showExportSheet = false
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("Med Notice Summary", summaryText))
+        scope.launch {
+          snackbarHostState.showSnackbar("Medication summary copied to clipboard")
+        }
+      },
+      onShareCsv = { csvText, fileName ->
+        showExportSheet = false
+        shareCsvFile(context, csvText, fileName)
+      },
+    )
+  }
+}
+
+private fun sharePlainText(context: Context, text: String) {
+  val sendIntent = Intent(Intent.ACTION_SEND).apply {
+    type = "text/plain"
+    putExtra(Intent.EXTRA_SUBJECT, "Med Notice — Medication History Summary")
+    putExtra(Intent.EXTRA_TEXT, text)
+  }
+  context.startActivity(Intent.createChooser(sendIntent, "Share Medication Summary"))
+}
+
+private fun shareCsvFile(context: Context, csvText: String, fileName: String) {
+  val exportDir = File(context.cacheDir, "exports").apply { mkdirs() }
+  val csvFile = File(exportDir, fileName)
+  csvFile.writeText(csvText)
+  val uri = FileProvider.getUriForFile(
+    context,
+    "${context.packageName}.fileprovider",
+    csvFile,
+  )
+  val sendIntent = Intent(Intent.ACTION_SEND).apply {
+    type = "text/csv"
+    putExtra(Intent.EXTRA_SUBJECT, "Med Notice — Dose History CSV")
+    putExtra(Intent.EXTRA_STREAM, uri)
+    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+  }
+  context.startActivity(Intent.createChooser(sendIntent, "Export CSV"))
+}
