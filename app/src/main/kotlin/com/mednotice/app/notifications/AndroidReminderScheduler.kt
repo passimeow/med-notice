@@ -65,6 +65,7 @@ class AndroidReminderScheduler(
       alarmManager.cancel(pendingIntent)
       pendingIntent.cancel()
     }
+    cancelSnooze(scheduleId)
   }
 
   override fun scheduleSnooze(
@@ -91,6 +92,22 @@ class AndroidReminderScheduler(
       PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
     setSafeAlarm(triggerAtMillis, pendingIntent)
+  }
+
+  override fun cancelSnooze(scheduleId: Long) {
+    val intent = Intent(context, ReminderReceiver::class.java).apply {
+      action = ReminderReceiver.ACTION_REMINDER_TRIGGER
+    }
+    val pendingIntent = PendingIntent.getBroadcast(
+      context,
+      requestCodeForSnooze(scheduleId),
+      intent,
+      PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE,
+    )
+    if (pendingIntent != null) {
+      alarmManager.cancel(pendingIntent)
+      pendingIntent.cancel()
+    }
   }
 
   override fun rescheduleAll(medications: List<MedicationWithSchedules>) {

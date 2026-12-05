@@ -48,6 +48,7 @@ import com.mednotice.app.data.model.DoseStatus
 import com.mednotice.app.data.model.MedicationType
 import com.mednotice.app.di.AppContainer
 import com.mednotice.app.domain.ScheduledDoseState
+import com.mednotice.app.notifications.NotificationHelper
 import com.mednotice.app.ui.components.ExportHistorySheet
 import com.mednotice.app.ui.components.ManualDoseSheet
 import com.mednotice.app.ui.history.HistoryScreen
@@ -272,12 +273,15 @@ fun MedNoticeApp(
                   suggestedInjectionSite = sampleDose?.injectionRotation?.nextRecommendedSite,
                 )
                 scope.launch {
-                  snackbarHostState.showSnackbar("Test reminder sent — pull down notifications to try Taken / Snooze / Skip")
+                  snackbarHostState.showSnackbar("Test reminder sent — try Take, Remind in 5 min, or Skip on your phone or watch")
                 }
               }
             },
             onMarkScheduledDose = { dose, status, injectionSite ->
               todayViewModel.markScheduledDose(dose, status, injectionSite)
+              container.notificationHelper.cancelNotification(
+                NotificationHelper.notificationIdFor(dose.schedule.id)
+              )
               scope.launch {
                 val verb = if (status == DoseStatus.TAKEN) "Marked taken" else "Skipped"
                 val siteSuffix = if (!injectionSite.isNullOrBlank()) " ($injectionSite)" else ""

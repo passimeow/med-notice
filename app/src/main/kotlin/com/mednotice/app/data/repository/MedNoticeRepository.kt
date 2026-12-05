@@ -124,7 +124,7 @@ class MedNoticeRepository(
     }
 
     val existing = dao.getDoseLogForScheduleOnDate(scheduleId, dateKey)
-    return if (existing != null) {
+    val logId = if (existing != null) {
       dao.updateDoseLog(
         existing.copy(
           medicationName = resolvedName,
@@ -153,6 +153,8 @@ class MedNoticeRepository(
         )
       )
     }
+    reminderScheduler.cancelSnooze(scheduleId)
+    return logId
   }
 
   suspend fun undoScheduledDose(scheduleId: Long, dateKey: String) {

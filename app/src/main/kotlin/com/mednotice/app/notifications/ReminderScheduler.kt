@@ -12,7 +12,8 @@ interface ReminderScheduler {
     scheduleId: Long,
     medicationName: String,
     dosage: String,
-    snoozeMinutes: Int = 15,
+    snoozeMinutes: Int = ReminderReceiver.DEFAULT_SNOOZE_MINUTES,
   )
+  fun cancelSnooze(scheduleId: Long)
   fun rescheduleAll(medications: List<MedicationWithSchedules>)
 }

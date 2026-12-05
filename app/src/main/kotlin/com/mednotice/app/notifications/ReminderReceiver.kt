@@ -77,6 +77,9 @@ class ReminderReceiver : BroadcastReceiver() {
           }
 
           ACTION_MARK_TAKEN -> {
+            if (scheduleId > 0L) {
+              container.reminderScheduler.cancelSnooze(scheduleId)
+            }
             if (scheduleId > 0L && medicationId > 0L) {
               val siteExtra = intent.getStringExtra(EXTRA_INJECTION_SITE)
               container.repository.markScheduledDose(
@@ -92,6 +95,9 @@ class ReminderReceiver : BroadcastReceiver() {
           }
 
           ACTION_SKIP -> {
+            if (scheduleId > 0L) {
+              container.reminderScheduler.cancelSnooze(scheduleId)
+            }
             if (scheduleId > 0L && medicationId > 0L) {
               container.repository.markScheduledDose(
                 medicationId = medicationId,
@@ -105,7 +111,7 @@ class ReminderReceiver : BroadcastReceiver() {
           }
 
           ACTION_SNOOZE -> {
-            if (scheduleId > 0L && medicationId > 0L) {
+            if (scheduleId > 0L) {
               container.reminderScheduler.scheduleSnooze(
                 medicationId = medicationId,
                 scheduleId = scheduleId,
@@ -139,6 +145,6 @@ class ReminderReceiver : BroadcastReceiver() {
     const val EXTRA_NOTIFICATION_ID = "extra_notification_id"
     const val EXTRA_INJECTION_SITE = "extra_injection_site"
 
-    const val DEFAULT_SNOOZE_MINUTES = 15
+    const val DEFAULT_SNOOZE_MINUTES = 5
   }
 }

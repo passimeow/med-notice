@@ -5,7 +5,7 @@ An offline-first Android medication reminder and as-needed (PRN) dose tracking a
 ## Features
 
 - **Scheduled Medication Reminders**: Daily fixed times and custom day-of-week schedules backed by `AlarmManager` with automatic rescheduling across reboots and timezone changes.
-- **Interactive Notification Actions**: Mark Taken, Snooze 15m, or Skip directly from notifications without opening the app.
+- **Interactive Phone & Watch Notification Actions**: Quickly tap **Take**, **Remind in 5 min**, or **Skip** right from your Android notification shade or paired smartwatch (Wear OS / bridged notifications with action icons, inline watch actions, and synced dismissal).
 - **Injectable Site & Rotation Tracking**: When adding an **Injectable** medication, configure a fixed area or an ordered multi-site rotation (e.g., `Left Arm → Right Arm`, or 4-site abdomen/thighs, plus custom areas). Reminders, Today cards, Manual Logs, History, and Doctor Exports show **where you injected last time** and suggest the **next site** in your rotation.
 - **Quick 1-Tap As-Needed (PRN) Logging**: Track medications like Advil with elapsed time since the last dose, optional minimum dosing intervals (next safe dose countdown + early-dose confirmation), and 24-hour dose counts.
 - **Manual & Backdated Logging**: Log saved medications or ad-hoc one-off doses with quick time presets (`Now`, `15m ago`, `30m ago`, `1h ago`, `2h ago`, or custom time picker) and notes.
