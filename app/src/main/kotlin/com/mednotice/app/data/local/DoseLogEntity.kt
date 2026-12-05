@@ -35,4 +35,5 @@ data class DoseLogEntity(
   val scheduledTimeMillis: Long? = null,
   val takenAtMillis: Long = System.currentTimeMillis(),
   val notes: String = "",
+  val injectionSite: String? = null,
 )

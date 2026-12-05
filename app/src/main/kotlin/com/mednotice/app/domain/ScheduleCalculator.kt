@@ -31,6 +31,7 @@ data class TodayScheduledDose(
   val formattedTime: String,
   val state: ScheduledDoseState,
   val loggedDose: DoseLogEntity?,
+  val injectionRotation: InjectionRotationInfo? = null,
 )
 
 object ScheduleCalculator {
@@ -74,10 +75,18 @@ object ScheduleCalculator {
       .filter { it.scheduledDateKey == todayKey && it.scheduleId != null }
       .associateBy { it.scheduleId!! }
 
+    val nowMillis = now.toInstant().toEpochMilli()
     val items = mutableListOf<TodayScheduledDose>()
     for (medWithSchedules in medications) {
       val med = medWithSchedules.medication
       if (!med.isActive || med.type != MedicationType.SCHEDULED) continue
+
+      val rotationInfo = InjectionSiteTracker.computeRotationInfo(
+        medication = med,
+        allLogs = allLogs,
+        nowMillis = nowMillis,
+        zoneId = now.zone,
+      )
 
       for (schedule in medWithSchedules.schedules) {
         if (!schedule.isEnabled) continue
@@ -105,6 +114,7 @@ object ScheduleCalculator {
           formattedTime = formatTime(schedule.hour, schedule.minute),
           state = state,
           loggedDose = matchedLog,
+          injectionRotation = rotationInfo,
         )
       }
     }

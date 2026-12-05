@@ -24,6 +24,7 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Vaccines
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -168,7 +169,7 @@ fun HistoryScreen(
           OutlinedTextField(
             value = uiState.searchQuery,
             onValueChange = onSearchQueryChange,
-            placeholder = { Text("Search medication or notes...") },
+            placeholder = { Text("Search medication, site, or notes...") },
             leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
             trailingIcon = if (uiState.searchQuery.isNotEmpty()) {
               {
@@ -282,6 +283,26 @@ private fun LastTakenCard(
         style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
+      if (!summary.lastInjectionSite.isNullOrBlank()) {
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+          Icon(
+            imageVector = Icons.Rounded.Vaccines,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(13.dp),
+          )
+          Text(
+            text = summary.lastInjectionSite,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.primary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+        }
+      }
     }
   }
 }
@@ -351,6 +372,25 @@ private fun HistoryLogCard(
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
+        if (!log.injectionSite.isNullOrBlank()) {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+          ) {
+            Icon(
+              imageVector = Icons.Rounded.Vaccines,
+              contentDescription = null,
+              tint = MaterialTheme.colorScheme.primary,
+              modifier = Modifier.size(14.dp),
+            )
+            Text(
+              text = "Injection site: ${log.injectionSite}",
+              style = MaterialTheme.typography.labelMedium,
+              color = MaterialTheme.colorScheme.primary,
+            )
+          }
+        }
+
         if (log.notes.isNotBlank()) {
           Text(
             text = log.notes,
@@ -395,12 +435,13 @@ fun HistoryScreenPreview() {
     ),
     DoseLogEntity(
       id = 3L,
-      medicationName = "Tums",
-      dosage = "500 mg",
+      medicationName = "Weekly B12",
+      dosage = "1 mL",
       status = DoseStatus.TAKEN,
-      logSource = DoseSource.MANUAL_ADHOC,
+      logSource = DoseSource.SCHEDULED,
       takenAtMillis = 1764550000000L,
-      notes = "After spicy dinner",
+      injectionSite = "Left Arm",
+      notes = "No soreness",
     ),
   )
 
@@ -409,11 +450,11 @@ fun HistoryScreenPreview() {
       HistoryScreen(
         uiState = HistoryUiState(
           isLoading = false,
-          medicationFilterOptions = listOf("Advil (Ibuprofen)", "Lisinopril", "Tums"),
+          medicationFilterOptions = listOf("Advil (Ibuprofen)", "Lisinopril", "Weekly B12"),
           lastTakenSummaries = listOf(
             LastTakenSummary("Advil (Ibuprofen)", "200 mg", 1764623700000L, "2h 15m ago", "3:15 PM"),
+            LastTakenSummary("Weekly B12", "1 mL", 1764550000000L, "Yesterday", "Yesterday 6:45 PM", "Left Arm"),
             LastTakenSummary("Lisinopril", "10 mg", 1764597900000L, "9h 25m ago", "8:05 AM"),
-            LastTakenSummary("Tums", "500 mg", 1764550000000L, "Yesterday", "Yesterday 6:45 PM"),
           ),
           dayGroups = listOf(
             DayLogGroup("2026-12-01", "Today", sampleLogs.take(2)),

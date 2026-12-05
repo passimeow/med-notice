@@ -19,6 +19,7 @@ data class AsNeededDoseStatus(
   val remainingCooldownLabel: String?,
   val isInCooldown: Boolean,
   val dosesTakenLast24Hours: Int,
+  val injectionRotation: InjectionRotationInfo? = null,
 )
 
 object DoseIntervalCalculator {
@@ -122,6 +123,13 @@ object DoseIntervalCalculator {
       null
     }
 
+    val rotationInfo = InjectionSiteTracker.computeRotationInfo(
+      medication = medication,
+      allLogs = allLogs,
+      nowMillis = nowMillis,
+      zoneId = zoneId,
+    )
+
     return AsNeededDoseStatus(
       medication = medication,
       lastTakenAtMillis = lastLog?.takenAtMillis,
@@ -133,6 +141,7 @@ object DoseIntervalCalculator {
       remainingCooldownLabel = remainingLabel,
       isInCooldown = isInCooldown,
       dosesTakenLast24Hours = dosesLast24h,
+      injectionRotation = rotationInfo,
     )
   }
 }

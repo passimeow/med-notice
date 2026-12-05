@@ -26,6 +26,7 @@ data class LastTakenSummary(
   val takenAtMillis: Long,
   val elapsedLabel: String,
   val clockLabel: String,
+  val lastInjectionSite: String? = null,
 )
 
 data class DayLogGroup(
@@ -78,6 +79,7 @@ class HistoryViewModel(
           takenAtMillis = log.takenAtMillis,
           elapsedLabel = DoseIntervalCalculator.formatRelativeElapsed(log.takenAtMillis, nowMillis, zoneId),
           clockLabel = DoseIntervalCalculator.formatClockOrDateTime(log.takenAtMillis, nowMillis, zoneId),
+          lastInjectionSite = log.injectionSite?.takeIf { it.isNotBlank() },
         )
       }
 
@@ -87,7 +89,8 @@ class HistoryViewModel(
       val matchesQuery = trimmedQuery.isEmpty() ||
         log.medicationName.lowercase(Locale.getDefault()).contains(trimmedQuery) ||
         log.dosage.lowercase(Locale.getDefault()).contains(trimmedQuery) ||
-        log.notes.lowercase(Locale.getDefault()).contains(trimmedQuery)
+        log.notes.lowercase(Locale.getDefault()).contains(trimmedQuery) ||
+        (log.injectionSite?.lowercase(Locale.getDefault())?.contains(trimmedQuery) == true)
       matchesMed && matchesQuery
     }
 

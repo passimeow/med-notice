@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Medication
+import androidx.compose.material.icons.rounded.Vaccines
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -252,6 +253,31 @@ private fun MedicationCabinetCard(
           style = MaterialTheme.typography.bodyMedium,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        if (!item.injectionSiteSummary.isNullOrBlank()) {
+          Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+          ) {
+            Row(
+              modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+              Icon(
+                imageVector = Icons.Rounded.Vaccines,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(15.dp),
+              )
+              Text(
+                text = item.injectionSiteSummary,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+              )
+            }
+          }
+        }
         if (med.instructions.isNotBlank()) {
           Text(
             text = "Note: ${med.instructions}",
@@ -328,6 +354,25 @@ fun MedicationsScreenPreview() {
       scheduleSummary = "As needed · Min 6h interval",
       lastTakenSummary = "Last taken 2h 15m ago (3:15 PM)",
     ),
+    MedicationCardItem(
+      medWithSchedules = MedicationWithSchedules(
+        medication = MedicationEntity(
+          id = 3L,
+          name = "Weekly B12",
+          dosage = "1 mL",
+          form = MedicationForm.INJECTION,
+          type = MedicationType.SCHEDULED,
+          instructions = "Rotate arms weekly",
+          colorTag = 4,
+          injectionSitesCsv = "Left Arm|Right Arm",
+          rotateInjectionSites = true,
+        ),
+        schedules = listOf(ScheduleEntity(id = 3L, medicationId = 3L, hour = 19, minute = 0)),
+      ),
+      scheduleSummary = "Fri · 7:00 PM",
+      lastTakenSummary = "Last taken 7d ago",
+      injectionSiteSummary = "Rotates: Left Arm → Right Arm · Last: Left Arm · Next: Right Arm",
+    ),
   )
 
   MedNoticeTheme {
@@ -337,7 +382,7 @@ fun MedicationsScreenPreview() {
           isLoading = false,
           filter = MedFilter.ALL,
           items = items,
-          totalCount = 2,
+          totalCount = 3,
         ),
         onSelectFilter = {},
         onToggleActive = { _, _ -> },

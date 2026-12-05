@@ -58,6 +58,7 @@ class ReminderReceiver : BroadcastReceiver() {
                 val minute = intent.getIntExtra(EXTRA_SCHEDULED_MINUTE, -1)
                 if (hour >= 0 && minute >= 0) ScheduleCalculator.formatTime(hour, minute) else ""
               }
+              val rotationInfo = medication?.let { container.repository.getInjectionRotationInfo(it) }
               container.notificationHelper.showDoseReminder(
                 medicationId = medication?.id ?: medicationId,
                 scheduleId = schedule?.id ?: scheduleId,
@@ -65,6 +66,8 @@ class ReminderReceiver : BroadcastReceiver() {
                 dosage = displayDosage,
                 scheduledTimeText = timeText,
                 isSnooze = isSnooze,
+                injectionGuidance = rotationInfo?.reminderSummaryText(),
+                suggestedInjectionSite = rotationInfo?.nextRecommendedSite,
               )
             }
 
@@ -75,12 +78,14 @@ class ReminderReceiver : BroadcastReceiver() {
 
           ACTION_MARK_TAKEN -> {
             if (scheduleId > 0L && medicationId > 0L) {
+              val siteExtra = intent.getStringExtra(EXTRA_INJECTION_SITE)
               container.repository.markScheduledDose(
                 medicationId = medicationId,
                 scheduleId = scheduleId,
                 medicationName = medName,
                 dosage = dosage,
                 status = DoseStatus.TAKEN,
+                injectionSite = siteExtra,
               )
             }
             container.notificationHelper.cancelNotification(notificationId)
@@ -132,6 +137,7 @@ class ReminderReceiver : BroadcastReceiver() {
     const val EXTRA_SCHEDULED_MINUTE = "extra_scheduled_minute"
     const val EXTRA_IS_SNOOZE = "extra_is_snooze"
     const val EXTRA_NOTIFICATION_ID = "extra_notification_id"
+    const val EXTRA_INJECTION_SITE = "extra_injection_site"
 
     const val DEFAULT_SNOOZE_MINUTES = 15
   }

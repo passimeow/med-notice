@@ -17,4 +17,6 @@ data class MedicationEntity(
   val colorTag: Int = 0,
   val isActive: Boolean = true,
   val createdAtMillis: Long = System.currentTimeMillis(),
+  val injectionSitesCsv: String = "",
+  val rotateInjectionSites: Boolean = false,
 )

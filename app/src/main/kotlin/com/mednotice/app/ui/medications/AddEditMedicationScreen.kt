@@ -28,7 +28,10 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AccessTime
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.Vaccines
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -45,6 +48,7 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
@@ -65,6 +69,7 @@ import androidx.compose.ui.unit.dp
 import com.mednotice.app.data.model.DaysOfWeekMask
 import com.mednotice.app.data.model.MedicationForm
 import com.mednotice.app.data.model.MedicationType
+import com.mednotice.app.domain.InjectionSiteTracker
 import com.mednotice.app.domain.ScheduleCalculator
 import com.mednotice.app.ui.components.MedTagPalette
 import com.mednotice.app.ui.theme.MedNoticeTheme
@@ -82,6 +87,11 @@ fun AddEditMedicationScreen(
   onMinIntervalChange: (Int?) -> Unit,
   onInstructionsChange: (String) -> Unit,
   onColorTagChange: (Int) -> Unit,
+  onRotateInjectionSitesChange: (Boolean) -> Unit,
+  onToggleInjectionSite: (String) -> Unit,
+  onApplyInjectionPreset: (List<String>) -> Unit,
+  onAddCustomInjectionSite: (String) -> Unit,
+  onRemoveInjectionSite: (String) -> Unit,
   onAddScheduleTime: () -> Unit,
   onRemoveScheduleTime: (Int) -> Unit,
   onUpdateScheduleTime: (Int, Int, Int) -> Unit,
@@ -201,6 +211,19 @@ fun AddEditMedicationScreen(
             )
           }
         }
+      }
+
+      // Injectable Site & Rotation Settings
+      if (uiState.form == MedicationForm.INJECTION) {
+        InjectionSiteConfigCard(
+          selectedSites = uiState.injectionSites,
+          rotateSites = uiState.rotateInjectionSites,
+          onRotateChange = onRotateInjectionSitesChange,
+          onToggleSite = onToggleInjectionSite,
+          onApplyPreset = onApplyInjectionPreset,
+          onAddCustomSite = onAddCustomInjectionSite,
+          onRemoveSite = onRemoveInjectionSite,
+        )
       }
 
       // Color Tag
@@ -485,6 +508,197 @@ private fun ScheduleDraftCard(
   }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun InjectionSiteConfigCard(
+  selectedSites: List<String>,
+  rotateSites: Boolean,
+  onRotateChange: (Boolean) -> Unit,
+  onToggleSite: (String) -> Unit,
+  onApplyPreset: (List<String>) -> Unit,
+  onAddCustomSite: (String) -> Unit,
+  onRemoveSite: (String) -> Unit,
+) {
+  var customSiteInput by remember { mutableStateOf("") }
+
+  Surface(
+    shape = RoundedCornerShape(18.dp),
+    color = MaterialTheme.colorScheme.surfaceContainerLowest,
+    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+    modifier = Modifier.fillMaxWidth(),
+  ) {
+    Column(
+      modifier = Modifier.padding(14.dp),
+      verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        Icon(
+          imageVector = Icons.Rounded.Vaccines,
+          contentDescription = null,
+          tint = MaterialTheme.colorScheme.primary,
+          modifier = Modifier.size(20.dp),
+        )
+        Text(
+          text = "Injection Site & Rotation",
+          style = MaterialTheme.typography.titleMedium,
+          color = MaterialTheme.colorScheme.primary,
+        )
+      }
+
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+          Text(
+            text = "Rotate injection areas",
+            style = MaterialTheme.typography.titleSmall,
+          )
+          Text(
+            text = "Automatically remind you where you injected last time and suggest the next site.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+        Spacer(modifier = Modifier.width(8.dp))
+        Switch(
+          checked = rotateSites,
+          onCheckedChange = onRotateChange,
+        )
+      }
+
+      if (rotateSites) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+          Text(
+            text = "Quick rotation presets",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+          FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+          ) {
+            InjectionSiteTracker.rotationPresets.forEach { (label, presetSites) ->
+              val matches = selectedSites.size == presetSites.size &&
+                selectedSites.zip(presetSites).all { (a, b) -> a.equals(b, ignoreCase = true) }
+              FilterChip(
+                selected = matches,
+                onClick = { onApplyPreset(presetSites) },
+                leadingIcon = {
+                  Icon(Icons.Rounded.Sync, contentDescription = null, modifier = Modifier.size(15.dp))
+                },
+                label = { Text(label) },
+              )
+            }
+          }
+        }
+      }
+
+      if (selectedSites.isNotEmpty()) {
+        Surface(
+          shape = RoundedCornerShape(12.dp),
+          color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Column(
+            modifier = Modifier.padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+          ) {
+            Text(
+              text = if (rotateSites) "Rotation order (${selectedSites.size} areas)" else "Injection area",
+              style = MaterialTheme.typography.labelMedium,
+              color = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
+            FlowRow(
+              horizontalArrangement = Arrangement.spacedBy(6.dp),
+              verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+              selectedSites.forEachIndexed { idx, site ->
+                val badgeText = if (rotateSites) "${idx + 1}. $site" else site
+                Surface(
+                  shape = RoundedCornerShape(999.dp),
+                  color = MaterialTheme.colorScheme.primary,
+                  contentColor = MaterialTheme.colorScheme.onPrimary,
+                ) {
+                  Row(
+                    modifier = Modifier
+                      .clickable { onRemoveSite(site) }
+                      .padding(start = 10.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                  ) {
+                    Text(badgeText, style = MaterialTheme.typography.labelMedium)
+                    Icon(
+                      imageVector = Icons.Rounded.Close,
+                      contentDescription = "Remove $site",
+                      modifier = Modifier.size(14.dp),
+                    )
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+
+      Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+          text = if (rotateSites) "Tap areas to add to rotation" else "Select injection area",
+          style = MaterialTheme.typography.labelMedium,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        FlowRow(
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+          verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+          InjectionSiteTracker.commonSites.forEach { site ->
+            val isSelected = selectedSites.any { it.equals(site, ignoreCase = true) }
+            FilterChip(
+              selected = isSelected,
+              onClick = { onToggleSite(site) },
+              leadingIcon = if (isSelected) {
+                { Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(15.dp)) }
+              } else null,
+              label = { Text(site) },
+            )
+          }
+        }
+      }
+
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        OutlinedTextField(
+          value = customSiteInput,
+          onValueChange = { customSiteInput = it },
+          label = { Text("Custom area") },
+          placeholder = { Text("e.g., Upper left abdomen") },
+          singleLine = true,
+          modifier = Modifier.weight(1f),
+        )
+        FilledTonalButton(
+          onClick = {
+            if (customSiteInput.isNotBlank()) {
+              onAddCustomSite(customSiteInput.trim())
+              customSiteInput = ""
+            }
+          },
+          enabled = customSiteInput.isNotBlank(),
+          shape = RoundedCornerShape(12.dp),
+        ) {
+          Text("Add")
+        }
+      }
+    }
+  }
+}
+
 @Preview(showBackground = true, showSystemUi = true, name = "Add Scheduled Medication")
 @Composable
 fun AddScheduledMedicationPreview() {
@@ -510,6 +724,54 @@ fun AddScheduledMedicationPreview() {
       onMinIntervalChange = {},
       onInstructionsChange = {},
       onColorTagChange = {},
+      onRotateInjectionSitesChange = {},
+      onToggleInjectionSite = {},
+      onApplyInjectionPreset = {},
+      onAddCustomInjectionSite = {},
+      onRemoveInjectionSite = {},
+      onAddScheduleTime = {},
+      onRemoveScheduleTime = {},
+      onUpdateScheduleTime = { _, _, _ -> },
+      onToggleScheduleDay = { _, _ -> },
+      onSetScheduleDaysMask = { _, _ -> },
+      onSave = {},
+      onDelete = {},
+    )
+  }
+}
+
+@Preview(showBackground = true, showSystemUi = true, name = "Add Injectable Medication")
+@Composable
+fun AddInjectableMedicationPreview() {
+  MedNoticeTheme {
+    AddEditMedicationScreen(
+      uiState = AddEditMedicationUiState(
+        name = "Weekly B12",
+        dosage = "1 mL",
+        form = MedicationForm.INJECTION,
+        type = MedicationType.SCHEDULED,
+        colorTag = 4,
+        injectionSites = listOf("Left Arm", "Right Arm"),
+        rotateInjectionSites = true,
+        instructions = "Rotate arms weekly",
+        schedules = listOf(
+          EditableScheduleDraft(1, 19, 0, DaysOfWeekMask.FRIDAY),
+        ),
+        isLoaded = true,
+      ),
+      onBack = {},
+      onNameChange = {},
+      onDosageChange = {},
+      onFormChange = {},
+      onTypeChange = {},
+      onMinIntervalChange = {},
+      onInstructionsChange = {},
+      onColorTagChange = {},
+      onRotateInjectionSitesChange = {},
+      onToggleInjectionSite = {},
+      onApplyInjectionPreset = {},
+      onAddCustomInjectionSite = {},
+      onRemoveInjectionSite = {},
       onAddScheduleTime = {},
       onRemoveScheduleTime = {},
       onUpdateScheduleTime = { _, _, _ -> },

@@ -54,21 +54,23 @@ object SampleDataSeeder {
       ),
     )
 
-    repository.saveMedicationWithSchedules(
+    val weeklyInjectionId = repository.saveMedicationWithSchedules(
       medication = MedicationEntity(
-        name = "Magnesium Glycinate",
-        dosage = "200 mg",
-        form = MedicationForm.CAPSULE,
+        name = "Weekly B12",
+        dosage = "1 mL",
+        form = MedicationForm.INJECTION,
         type = MedicationType.SCHEDULED,
-        instructions = "Before bed",
+        instructions = "Rotate arms weekly",
         colorTag = 4,
+        injectionSitesCsv = InjectionSiteTracker.encodeSites(listOf("Left Arm", "Right Arm")),
+        rotateInjectionSites = true,
       ),
       schedules = listOf(
         ScheduleEntity(
           medicationId = 0L,
-          hour = 21,
-          minute = 30,
-          daysOfWeekMask = DaysOfWeekMask.EVERY_DAY,
+          hour = 19,
+          minute = 0,
+          daysOfWeekMask = DaysOfWeekMask.bitFor(now.dayOfWeek),
         )
       ),
     )
@@ -144,6 +146,20 @@ object SampleDataSeeder {
         logSource = DoseSource.SCHEDULED,
         scheduledDateKey = ScheduleCalculator.dateKey(now.toLocalDate().minusDays(1)),
         takenAtMillis = yesterdayMorning,
+      )
+    )
+    // Last week's B12 injection in Left Arm so Today suggests Right Arm
+    val lastWeekInjection = now.minusDays(7).toLocalDate().atTime(19, 10).atZone(now.zone).toInstant().toEpochMilli()
+    repository.logDose(
+      DoseLogEntity(
+        medicationId = weeklyInjectionId,
+        medicationName = "Weekly B12",
+        dosage = "1 mL",
+        status = DoseStatus.TAKEN,
+        logSource = DoseSource.SCHEDULED,
+        scheduledDateKey = ScheduleCalculator.dateKey(now.toLocalDate().minusDays(7)),
+        takenAtMillis = lastWeekInjection,
+        injectionSite = "Left Arm",
       )
     )
   }

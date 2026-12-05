@@ -85,6 +85,19 @@ object HistoryExporter {
 
         sb.appendLine("• ${med.name} (${med.dosage} ${med.form.label})")
         sb.appendLine("  Regimen: $scheduleDesc")
+        val rotationInfo = InjectionSiteTracker.computeRotationInfo(
+          medication = med,
+          allLogs = allLogs,
+          nowMillis = now.toInstant().toEpochMilli(),
+          zoneId = zoneId,
+        )
+        if (rotationInfo != null) {
+          InjectionSiteTracker.formatConfiguredSummary(
+            rotationInfo.configuredSites,
+            rotationInfo.rotateSites,
+          )?.let { sb.appendLine("  Injection Sites: $it") }
+          rotationInfo.reminderSummaryText()?.let { sb.appendLine("  Site Status: $it") }
+        }
         if (med.instructions.isNotBlank()) {
           sb.appendLine("  Notes: ${med.instructions}")
         }
@@ -103,8 +116,9 @@ object HistoryExporter {
         val datePart = zoned.format(readableDateFormatter)
         val timePart = zoned.format(timeFormatter)
         val dosagePart = if (log.dosage.isNotBlank()) " (${log.dosage})" else ""
+        val sitePart = log.injectionSite?.takeIf { it.isNotBlank() }?.let { " [Site: $it]" } ?: ""
         val notesPart = if (log.notes.isNotBlank()) " — ${log.notes}" else ""
-        sb.appendLine("[$datePart · $timePart] ${log.medicationName}$dosagePart — ${log.status.label} (${log.logSource.label})$notesPart")
+        sb.appendLine("[$datePart · $timePart] ${log.medicationName}$dosagePart — ${log.status.label} (${log.logSource.label})$sitePart$notesPart")
       }
     }
 
@@ -116,7 +130,7 @@ object HistoryExporter {
     zoneId: ZoneId = ZoneId.systemDefault(),
   ): String {
     val sb = StringBuilder()
-    sb.appendLine("Date,Time,Medication,Dosage,Status,Source,Notes")
+    sb.appendLine("Date,Time,Medication,Dosage,Status,Source,Injection Site,Notes")
     for (log in logs.sortedByDescending { it.takenAtMillis }) {
       val zoned = Instant.ofEpochMilli(log.takenAtMillis).atZone(zoneId)
       val dateStr = zoned.format(dateFormatter)
@@ -129,6 +143,7 @@ object HistoryExporter {
           log.dosage,
           log.status.label,
           log.logSource.label,
+          log.injectionSite.orEmpty(),
           log.notes,
         ).joinToString(",") { escapeCsv(it) }
       )

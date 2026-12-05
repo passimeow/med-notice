@@ -5,6 +5,8 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
   entities = [
@@ -12,7 +14,7 @@ import androidx.room.TypeConverters
     ScheduleEntity::class,
     DoseLogEntity::class,
   ],
-  version = 1,
+  version = 2,
   exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -22,11 +24,21 @@ abstract class MedNoticeDatabase : RoomDatabase() {
   companion object {
     const val DATABASE_NAME = "med_notice.db"
 
+    val MIGRATION_1_2 = object : Migration(1, 2) {
+      override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE medications ADD COLUMN injectionSitesCsv TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE medications ADD COLUMN rotateInjectionSites INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE dose_logs ADD COLUMN injectionSite TEXT")
+      }
+    }
+
     fun build(context: Context): MedNoticeDatabase =
       Room.databaseBuilder(
         context.applicationContext,
         MedNoticeDatabase::class.java,
         DATABASE_NAME,
-      ).build()
+      )
+        .addMigrations(MIGRATION_1_2)
+        .build()
   }
 }

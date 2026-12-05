@@ -11,6 +11,8 @@ import com.mednotice.app.data.model.MedicationType
 import com.mednotice.app.data.repository.MedNoticeRepository
 import com.mednotice.app.domain.AsNeededDoseStatus
 import com.mednotice.app.domain.DoseIntervalCalculator
+import com.mednotice.app.domain.InjectionRotationInfo
+import com.mednotice.app.domain.InjectionSiteTracker
 import com.mednotice.app.domain.SampleDataSeeder
 import com.mednotice.app.domain.ScheduleCalculator
 import com.mednotice.app.domain.ScheduledDoseState
@@ -37,6 +39,7 @@ data class TodayUiState(
   val asNeededStatuses: List<AsNeededDoseStatus> = emptyList(),
   val todayManualLogs: List<DoseLogEntity> = emptyList(),
   val activeMedications: List<MedicationEntity> = emptyList(),
+  val injectionRotationByMedId: Map<Long, InjectionRotationInfo> = emptyMap(),
   val hasAnyMedications: Boolean = false,
 )
 
@@ -75,6 +78,12 @@ class TodayViewModel(
       logDate == today && log.logSource != DoseSource.SCHEDULED
     }
 
+    val rotationByMedId = activeMeds
+      .mapNotNull { med ->
+        InjectionSiteTracker.computeRotationInfo(med, allLogs, nowMillis, zoneId)?.let { med.id to it }
+      }
+      .toMap()
+
     TodayUiState(
       isLoading = false,
       dateSubtitle = today.format(dateFormatter),
@@ -84,6 +93,7 @@ class TodayViewModel(
       asNeededStatuses = prnStatuses,
       todayManualLogs = todayManual,
       activeMedications = activeMeds,
+      injectionRotationByMedId = rotationByMedId,
       hasAnyMedications = medsWithSchedules.isNotEmpty(),
     )
   }.stateIn(
@@ -92,7 +102,11 @@ class TodayViewModel(
     initialValue = TodayUiState(),
   )
 
-  fun markScheduledDose(dose: TodayScheduledDose, status: DoseStatus) {
+  fun markScheduledDose(
+    dose: TodayScheduledDose,
+    status: DoseStatus,
+    injectionSite: String? = null,
+  ) {
     viewModelScope.launch {
       repository.markScheduledDose(
         medicationId = dose.medication.id,
@@ -102,6 +116,7 @@ class TodayViewModel(
         status = status,
         dateKey = dose.dateKey,
         scheduledTimeMillis = dose.scheduledTimeMillis,
+        injectionSite = injectionSite,
       )
     }
   }
@@ -112,9 +127,16 @@ class TodayViewModel(
     }
   }
 
-  fun quickLogAsNeeded(medication: MedicationEntity, onLogged: (Long) -> Unit = {}) {
+  fun quickLogAsNeeded(
+    medication: MedicationEntity,
+    injectionSite: String? = null,
+    onLogged: (Long) -> Unit = {},
+  ) {
     viewModelScope.launch {
-      val logId = repository.logAsNeededDose(medication)
+      val logId = repository.logAsNeededDose(
+        medication = medication,
+        injectionSite = injectionSite,
+      )
       onLogged(logId)
     }
   }
@@ -124,6 +146,7 @@ class TodayViewModel(
     dosage: String,
     takenAtMillis: Long,
     notes: String,
+    injectionSite: String? = null,
     onLogged: (Long) -> Unit = {},
   ) {
     viewModelScope.launch {
@@ -132,6 +155,7 @@ class TodayViewModel(
         dosageOverride = dosage,
         takenAtMillis = takenAtMillis,
         notes = notes,
+        injectionSite = injectionSite,
       )
       onLogged(logId)
     }

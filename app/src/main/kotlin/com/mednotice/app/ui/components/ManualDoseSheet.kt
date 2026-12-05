@@ -18,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccessTime
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Vaccines
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -44,7 +45,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.mednotice.app.data.local.MedicationEntity
+import com.mednotice.app.data.model.MedicationForm
 import com.mednotice.app.domain.AsNeededDoseStatus
+import com.mednotice.app.domain.InjectionRotationInfo
+import com.mednotice.app.domain.InjectionSiteTracker
 import com.mednotice.app.domain.ScheduleCalculator
 import com.mednotice.app.ui.theme.MedNoticeColors
 import java.time.Instant
@@ -57,9 +61,10 @@ import java.time.ZoneId
 fun ManualDoseSheet(
   savedMedications: List<MedicationEntity>,
   asNeededStatuses: Map<Long, AsNeededDoseStatus>,
+  injectionRotationStatuses: Map<Long, InjectionRotationInfo>,
   preselectedMedication: MedicationEntity? = null,
   onDismiss: () -> Unit,
-  onSubmitSaved: (medication: MedicationEntity, dosage: String, takenAtMillis: Long, notes: String) -> Unit,
+  onSubmitSaved: (medication: MedicationEntity, dosage: String, takenAtMillis: Long, notes: String, injectionSite: String?) -> Unit,
   onSubmitAdHoc: (name: String, dosage: String, takenAtMillis: Long, notes: String, saveAsNeeded: Boolean, minIntervalHours: Int?) -> Unit,
 ) {
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -70,6 +75,12 @@ fun ManualDoseSheet(
   var notesInput by remember { mutableStateOf("") }
   var saveToAsNeeded by remember { mutableStateOf(true) }
   var selectedIntervalHours by remember { mutableStateOf<Int?>(6) }
+
+  val initialRotation = preselectedMedication?.id?.let { injectionRotationStatuses[it] }
+  var selectedInjectionSite by remember(preselectedMedication, initialRotation) {
+    mutableStateOf(initialRotation?.nextRecommendedSite.orEmpty())
+  }
+  var customSiteInput by remember(preselectedMedication) { mutableStateOf("") }
 
   // Time preset: 0=Now, 1=15m ago, 2=30m ago, 3=1h ago, 4=2h ago, 5=Custom
   var timePreset by remember { mutableIntStateOf(0) }
@@ -89,6 +100,8 @@ fun ManualDoseSheet(
   }
 
   val selectedStatus = selectedMed?.id?.let { asNeededStatuses[it] }
+  val selectedRotation = selectedMed?.id?.let { injectionRotationStatuses[it] }
+  val isSelectedInjectable = selectedMed?.form == MedicationForm.INJECTION
 
   ModalBottomSheet(
     onDismissRequest = onDismiss,
@@ -126,6 +139,8 @@ fun ManualDoseSheet(
                 selectedMed = null
                 nameInput = ""
                 dosageInput = ""
+                selectedInjectionSite = ""
+                customSiteInput = ""
               },
               label = { Text("Custom / One-Off") },
             )
@@ -137,6 +152,8 @@ fun ManualDoseSheet(
                   selectedMed = med
                   nameInput = med.name
                   dosageInput = med.dosage
+                  selectedInjectionSite = injectionRotationStatuses[med.id]?.nextRecommendedSite.orEmpty()
+                  customSiteInput = ""
                 },
                 leadingIcon = if (isSelected) {
                   { Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
@@ -212,6 +229,77 @@ fun ManualDoseSheet(
         singleLine = true,
         modifier = Modifier.fillMaxWidth(),
       )
+
+      if (isSelectedInjectable) {
+        Surface(
+          shape = RoundedCornerShape(14.dp),
+          color = MaterialTheme.colorScheme.surfaceContainerLow,
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              Icon(
+                imageVector = Icons.Rounded.Vaccines,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(18.dp),
+              )
+              Text(
+                text = "Injection site",
+                style = MaterialTheme.typography.titleSmall,
+              )
+            }
+            selectedRotation?.reminderSummaryText()?.let { summary ->
+              Text(
+                text = summary,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+              )
+            }
+            val siteChips = remember(selectedRotation) {
+              val list = linkedSetOf<String>()
+              selectedRotation?.configuredSites?.forEach { list += it }
+              InjectionSiteTracker.commonSites.forEach { s ->
+                if (list.none { it.equals(s, ignoreCase = true) }) list += s
+              }
+              list.toList()
+            }
+            FlowRow(
+              horizontalArrangement = Arrangement.spacedBy(6.dp),
+              verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+              siteChips.forEach { site ->
+                val isSelected = customSiteInput.isBlank() && selectedInjectionSite.equals(site, ignoreCase = true)
+                FilterChip(
+                  selected = isSelected,
+                  onClick = {
+                    selectedInjectionSite = site
+                    customSiteInput = ""
+                  },
+                  leadingIcon = if (isSelected) {
+                    { Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                  } else null,
+                  label = { Text(site) },
+                )
+              }
+            }
+            OutlinedTextField(
+              value = customSiteInput,
+              onValueChange = { customSiteInput = it },
+              label = { Text("Custom injection area (optional)") },
+              placeholder = { Text("e.g., Upper left abdomen") },
+              singleLine = true,
+              modifier = Modifier.fillMaxWidth(),
+            )
+          }
+        }
+      }
 
       Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
@@ -328,7 +416,12 @@ fun ManualDoseSheet(
         onClick = {
           val med = selectedMed
           if (med != null) {
-            onSubmitSaved(med, dosageInput.trim(), resolvedTakenAtMillis, notesInput.trim())
+            val resolvedSite = if (med.form == MedicationForm.INJECTION) {
+              customSiteInput.trim().ifEmpty { selectedInjectionSite.trim() }.takeIf { it.isNotEmpty() }
+            } else {
+              null
+            }
+            onSubmitSaved(med, dosageInput.trim(), resolvedTakenAtMillis, notesInput.trim(), resolvedSite)
           } else {
             onSubmitAdHoc(
               nameInput.trim(),

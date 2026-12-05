@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.Medication
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Vaccines
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -67,9 +68,12 @@ import com.mednotice.app.data.model.DoseStatus
 import com.mednotice.app.data.model.MedicationForm
 import com.mednotice.app.data.model.MedicationType
 import com.mednotice.app.domain.AsNeededDoseStatus
+import com.mednotice.app.domain.InjectionRotationInfo
+import com.mednotice.app.domain.InjectionSiteTracker
 import com.mednotice.app.domain.ScheduleCalculator
 import com.mednotice.app.domain.ScheduledDoseState
 import com.mednotice.app.domain.TodayScheduledDose
+import com.mednotice.app.ui.components.InjectionSitePickerDialog
 import com.mednotice.app.ui.components.MedTagPalette
 import com.mednotice.app.ui.components.icon
 import com.mednotice.app.ui.theme.MedNoticeColors
@@ -82,15 +86,17 @@ fun TodayScreen(
   needsNotificationPermission: Boolean,
   onRequestNotificationPermission: () -> Unit,
   onSendTestNotification: () -> Unit,
-  onMarkScheduledDose: (TodayScheduledDose, DoseStatus) -> Unit,
+  onMarkScheduledDose: (TodayScheduledDose, DoseStatus, String?) -> Unit,
   onUndoScheduledDose: (TodayScheduledDose) -> Unit,
-  onQuickLogAsNeeded: (MedicationEntity) -> Unit,
+  onQuickLogAsNeeded: (MedicationEntity, String?) -> Unit,
   onOpenManualSheet: (MedicationEntity?) -> Unit,
   onAddMedication: (MedicationType) -> Unit,
   onLoadSampleData: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   var cooldownConfirmTarget by remember { mutableStateOf<AsNeededDoseStatus?>(null) }
+  var pendingScheduledSiteDose by remember { mutableStateOf<TodayScheduledDose?>(null) }
+  var pendingAsNeededSiteStatus by remember { mutableStateOf<AsNeededDoseStatus?>(null) }
 
   Column(modifier = modifier.fillMaxSize()) {
     TopAppBar(
@@ -181,8 +187,10 @@ fun TodayScreen(
               onQuickTake = {
                 if (status.isInCooldown) {
                   cooldownConfirmTarget = status
+                } else if (status.medication.form == MedicationForm.INJECTION) {
+                  pendingAsNeededSiteStatus = status
                 } else {
-                  onQuickLogAsNeeded(status.medication)
+                  onQuickLogAsNeeded(status.medication, null)
                 }
               },
               onLogWithDetails = { onOpenManualSheet(status.medication) },
@@ -231,8 +239,14 @@ fun TodayScreen(
           ) { dose ->
             ScheduledDoseCard(
               dose = dose,
-              onTake = { onMarkScheduledDose(dose, DoseStatus.TAKEN) },
-              onSkip = { onMarkScheduledDose(dose, DoseStatus.SKIPPED) },
+              onTake = {
+                if (dose.medication.form == MedicationForm.INJECTION) {
+                  pendingScheduledSiteDose = dose
+                } else {
+                  onMarkScheduledDose(dose, DoseStatus.TAKEN, null)
+                }
+              },
+              onSkip = { onMarkScheduledDose(dose, DoseStatus.SKIPPED, null) },
               onUndo = { onUndoScheduledDose(dose) },
             )
           }
@@ -272,7 +286,11 @@ fun TodayScreen(
       confirmButton = {
         Button(
           onClick = {
-            onQuickLogAsNeeded(target.medication)
+            if (target.medication.form == MedicationForm.INJECTION) {
+              pendingAsNeededSiteStatus = target
+            } else {
+              onQuickLogAsNeeded(target.medication, null)
+            }
             cooldownConfirmTarget = null
           }
         ) {
@@ -283,6 +301,32 @@ fun TodayScreen(
         TextButton(onClick = { cooldownConfirmTarget = null }) {
           Text("Cancel")
         }
+      },
+    )
+  }
+
+  pendingScheduledSiteDose?.let { dose ->
+    InjectionSitePickerDialog(
+      medicationName = dose.medication.name,
+      dosage = dose.medication.dosage,
+      rotationInfo = dose.injectionRotation,
+      onDismiss = { pendingScheduledSiteDose = null },
+      onConfirm = { chosenSite ->
+        onMarkScheduledDose(dose, DoseStatus.TAKEN, chosenSite)
+        pendingScheduledSiteDose = null
+      },
+    )
+  }
+
+  pendingAsNeededSiteStatus?.let { status ->
+    InjectionSitePickerDialog(
+      medicationName = status.medication.name,
+      dosage = status.medication.dosage,
+      rotationInfo = status.injectionRotation,
+      onDismiss = { pendingAsNeededSiteStatus = null },
+      onConfirm = { chosenSite ->
+        onQuickLogAsNeeded(status.medication, chosenSite)
+        pendingAsNeededSiteStatus = null
       },
     )
   }
@@ -559,6 +603,13 @@ private fun AsNeededQuickCard(
           )
         }
       }
+
+      status.injectionRotation?.let { rotation ->
+        InjectionSiteBannerStrip(
+          rotation = rotation,
+          loggedSite = null,
+        )
+      }
     }
   }
 }
@@ -664,6 +715,13 @@ private fun ScheduledDoseCard(
         }
       }
 
+      if (dose.medication.form == MedicationForm.INJECTION) {
+        InjectionSiteBannerStrip(
+          rotation = dose.injectionRotation,
+          loggedSite = dose.loggedDose?.injectionSite,
+        )
+      }
+
       if (isDone) {
         Row(
           modifier = Modifier.fillMaxWidth(),
@@ -734,9 +792,18 @@ private fun TodayManualLogRow(log: DoseLogEntity) {
           text = "${log.medicationName}${if (log.dosage.isNotBlank()) " · ${log.dosage}" else ""}",
           style = MaterialTheme.typography.titleSmall,
         )
-        if (log.notes.isNotBlank()) {
+        val detailLine = buildString {
+          if (!log.injectionSite.isNullOrBlank()) {
+            append("Site: ${log.injectionSite}")
+          }
+          if (log.notes.isNotBlank()) {
+            if (isNotEmpty()) append(" · ")
+            append(log.notes)
+          }
+        }
+        if (detailLine.isNotBlank()) {
           Text(
-            text = log.notes,
+            text = detailLine,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
@@ -859,6 +926,65 @@ private fun SectionHeader(
 }
 
 @Composable
+private fun InjectionSiteBannerStrip(
+  rotation: InjectionRotationInfo?,
+  loggedSite: String?,
+) {
+  val hasLogged = !loggedSite.isNullOrBlank()
+  val lastSite = rotation?.lastSite?.takeIf { it.isNotBlank() }
+  val nextSite = rotation?.nextRecommendedSite?.takeIf { it.isNotBlank() }
+  if (!hasLogged && lastSite == null && nextSite == null) return
+
+  Surface(
+    shape = RoundedCornerShape(12.dp),
+    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+    modifier = Modifier.fillMaxWidth(),
+  ) {
+    Row(
+      modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+      Icon(
+        imageVector = Icons.Rounded.Vaccines,
+        contentDescription = null,
+        tint = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.size(16.dp),
+      )
+
+      if (hasLogged) {
+        Text(
+          text = "Injected: $loggedSite",
+          style = MaterialTheme.typography.labelLarge,
+          color = MaterialTheme.colorScheme.onPrimaryContainer,
+          modifier = Modifier.weight(1f),
+        )
+      } else {
+        Text(
+          text = when {
+            lastSite != null -> "Last: $lastSite"
+            rotation?.rotateSites == true -> "First injection in rotation"
+            else -> "Injection area"
+          },
+          style = MaterialTheme.typography.bodyMedium,
+          color = MaterialTheme.colorScheme.onPrimaryContainer,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+          modifier = Modifier.weight(1f),
+        )
+        if (nextSite != null) {
+          StatusPill(
+            text = if (rotation.rotateSites) "Next: $nextSite" else nextSite,
+            containerColor = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary,
+          )
+        }
+      }
+    }
+  }
+}
+
+@Composable
 internal fun StatusPill(
   text: String,
   containerColor: Color,
@@ -898,14 +1024,16 @@ fun TodayScreenPopulatedPreview() {
     instructions = "With breakfast",
     colorTag = 2,
   )
-  val magnesium = MedicationEntity(
+  val weeklyInjection = MedicationEntity(
     id = 3L,
-    name = "Magnesium Glycinate",
-    dosage = "200 mg",
-    form = MedicationForm.CAPSULE,
+    name = "Weekly B12",
+    dosage = "1 mL",
+    form = MedicationForm.INJECTION,
     type = MedicationType.SCHEDULED,
-    instructions = "Before bed",
+    instructions = "Rotate arms weekly",
     colorTag = 4,
+    injectionSitesCsv = InjectionSiteTracker.encodeSites(listOf("Left Arm", "Right Arm")),
+    rotateInjectionSites = true,
   )
   val advil = MedicationEntity(
     id = 4L,
@@ -977,17 +1105,25 @@ fun TodayScreenPopulatedPreview() {
         ),
       ),
       TodayScheduledDose(
-        medication = vitaminD,
-        schedule = ScheduleEntity(id = 2L, medicationId = 2L, hour = 17, minute = 30),
+        medication = weeklyInjection,
+        schedule = ScheduleEntity(id = 3L, medicationId = 3L, hour = 19, minute = 0),
         dateKey = "2026-12-01",
-        scheduledTimeMillis = 1764631800000L,
-        formattedTime = "5:30 PM",
+        scheduledTimeMillis = 1764637200000L,
+        formattedTime = "7:00 PM",
         state = ScheduledDoseState.DUE,
         loggedDose = null,
+        injectionRotation = InjectionRotationInfo(
+          configuredSites = listOf("Left Arm", "Right Arm"),
+          rotateSites = true,
+          lastSite = "Left Arm",
+          lastInjectedAtMillis = 1764032400000L,
+          lastInjectedElapsedLabel = "7d ago",
+          nextRecommendedSite = "Right Arm",
+        ),
       ),
       TodayScheduledDose(
-        medication = magnesium,
-        schedule = ScheduleEntity(id = 3L, medicationId = 3L, hour = 21, minute = 30),
+        medication = vitaminD,
+        schedule = ScheduleEntity(id = 2L, medicationId = 2L, hour = 21, minute = 30),
         dateKey = "2026-12-01",
         scheduledTimeMillis = 1764646200000L,
         formattedTime = "9:30 PM",
@@ -1016,9 +1152,9 @@ fun TodayScreenPopulatedPreview() {
         needsNotificationPermission = false,
         onRequestNotificationPermission = {},
         onSendTestNotification = {},
-        onMarkScheduledDose = { _, _ -> },
+        onMarkScheduledDose = { _, _, _ -> },
         onUndoScheduledDose = {},
-        onQuickLogAsNeeded = {},
+        onQuickLogAsNeeded = { _, _ -> },
         onOpenManualSheet = {},
         onAddMedication = {},
         onLoadSampleData = {},
@@ -1041,9 +1177,9 @@ fun TodayScreenEmptyPreview() {
         needsNotificationPermission = true,
         onRequestNotificationPermission = {},
         onSendTestNotification = {},
-        onMarkScheduledDose = { _, _ -> },
+        onMarkScheduledDose = { _, _, _ -> },
         onUndoScheduledDose = {},
-        onQuickLogAsNeeded = {},
+        onQuickLogAsNeeded = { _, _ -> },
         onOpenManualSheet = {},
         onAddMedication = {},
         onLoadSampleData = {},

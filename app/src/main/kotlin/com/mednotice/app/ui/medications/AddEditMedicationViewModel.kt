@@ -9,6 +9,7 @@ import com.mednotice.app.data.model.DaysOfWeekMask
 import com.mednotice.app.data.model.MedicationForm
 import com.mednotice.app.data.model.MedicationType
 import com.mednotice.app.data.repository.MedNoticeRepository
+import com.mednotice.app.domain.InjectionSiteTracker
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -33,6 +34,8 @@ data class AddEditMedicationUiState(
   val instructions: String = "",
   val colorTag: Int = 0,
   val isActive: Boolean = true,
+  val injectionSites: List<String> = emptyList(),
+  val rotateInjectionSites: Boolean = false,
   val schedules: List<EditableScheduleDraft> = listOf(
     EditableScheduleDraft(tempId = 1, hour = 8, minute = 0, daysOfWeekMask = DaysOfWeekMask.EVERY_DAY)
   ),
@@ -91,6 +94,8 @@ class AddEditMedicationViewModel(
             instructions = med.instructions,
             colorTag = med.colorTag,
             isActive = med.isActive,
+            injectionSites = InjectionSiteTracker.decodeSites(med.injectionSitesCsv),
+            rotateInjectionSites = med.rotateInjectionSites,
             schedules = drafts,
             isLoaded = true,
           )
@@ -108,6 +113,60 @@ class AddEditMedicationViewModel(
   fun updateMinInterval(hours: Int?) = _uiState.update { it.copy(minIntervalHours = hours) }
   fun updateInstructions(value: String) = _uiState.update { it.copy(instructions = value) }
   fun updateColorTag(index: Int) = _uiState.update { it.copy(colorTag = index) }
+
+  fun updateRotateInjectionSites(rotate: Boolean) {
+    _uiState.update { state ->
+      val updatedSites = if (!rotate && state.injectionSites.size > 1) {
+        listOf(state.injectionSites.first())
+      } else {
+        state.injectionSites
+      }
+      state.copy(rotateInjectionSites = rotate, injectionSites = updatedSites)
+    }
+  }
+
+  fun toggleInjectionSite(site: String) {
+    val clean = site.trim()
+    if (clean.isEmpty()) return
+    _uiState.update { state ->
+      val existingIndex = state.injectionSites.indexOfFirst { it.equals(clean, ignoreCase = true) }
+      val nextSites = if (state.rotateInjectionSites) {
+        if (existingIndex >= 0) {
+          state.injectionSites.filterIndexed { i, _ -> i != existingIndex }
+        } else {
+          state.injectionSites + clean
+        }
+      } else {
+        if (existingIndex >= 0) emptyList() else listOf(clean)
+      }
+      state.copy(injectionSites = nextSites)
+    }
+  }
+
+  fun applyInjectionPreset(sites: List<String>) {
+    _uiState.update { it.copy(injectionSites = sites, rotateInjectionSites = sites.size > 1) }
+  }
+
+  fun addCustomInjectionSite(site: String) {
+    val clean = site.replace("|", "").trim()
+    if (clean.isEmpty()) return
+    _uiState.update { state ->
+      val alreadyExists = state.injectionSites.any { it.equals(clean, ignoreCase = true) }
+      if (alreadyExists) {
+        state
+      } else if (state.rotateInjectionSites) {
+        state.copy(injectionSites = state.injectionSites + clean)
+      } else {
+        state.copy(injectionSites = listOf(clean))
+      }
+    }
+  }
+
+  fun removeInjectionSite(site: String) {
+    _uiState.update { state ->
+      state.copy(injectionSites = state.injectionSites.filterNot { it.equals(site, ignoreCase = true) })
+    }
+  }
 
   fun addScheduleTime() {
     _uiState.update { state ->
@@ -173,6 +232,8 @@ class AddEditMedicationViewModel(
     }
     _uiState.update { it.copy(isSaving = true) }
     viewModelScope.launch {
+      val isInjectable = state.form == MedicationForm.INJECTION
+      val encodedSites = if (isInjectable) InjectionSiteTracker.encodeSites(state.injectionSites) else ""
       val med = MedicationEntity(
         id = state.medicationId ?: 0L,
         name = cleanName,
@@ -183,6 +244,8 @@ class AddEditMedicationViewModel(
         instructions = state.instructions.trim(),
         colorTag = state.colorTag,
         isActive = state.isActive,
+        injectionSitesCsv = encodedSites,
+        rotateInjectionSites = isInjectable && state.rotateInjectionSites && state.injectionSites.size > 1,
       )
       val schedules = if (state.type == MedicationType.SCHEDULED) {
         state.schedules.map { draft ->

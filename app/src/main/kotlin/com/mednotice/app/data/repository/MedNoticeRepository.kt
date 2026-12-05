@@ -10,6 +10,8 @@ import com.mednotice.app.data.local.ScheduleEntity
 import com.mednotice.app.data.model.DoseSource
 import com.mednotice.app.data.model.DoseStatus
 import com.mednotice.app.data.model.MedicationType
+import com.mednotice.app.domain.InjectionRotationInfo
+import com.mednotice.app.domain.InjectionSiteTracker
 import com.mednotice.app.domain.ScheduleCalculator
 import com.mednotice.app.notifications.ReminderScheduler
 import kotlinx.coroutines.flow.Flow
@@ -38,6 +40,11 @@ class MedNoticeRepository(
 
   suspend fun getDoseLogForScheduleOnDate(scheduleId: Long, dateKey: String): DoseLogEntity? =
     dao.getDoseLogForScheduleOnDate(scheduleId, dateKey)
+
+  suspend fun getInjectionRotationInfo(medication: MedicationEntity): InjectionRotationInfo? {
+    val allLogs = dao.getAllDoseLogs()
+    return InjectionSiteTracker.computeRotationInfo(medication, allLogs)
+  }
 
   suspend fun saveMedicationWithSchedules(
     medication: MedicationEntity,
@@ -103,9 +110,11 @@ class MedNoticeRepository(
     scheduledTimeMillis: Long? = null,
     takenAtMillis: Long = System.currentTimeMillis(),
     notes: String = "",
+    injectionSite: String? = null,
   ): Long {
     val resolvedName = medicationName.ifBlank { dao.getMedicationById(medicationId)?.name ?: "Medication" }
     val resolvedDosage = dosage.ifBlank { dao.getMedicationById(medicationId)?.dosage.orEmpty() }
+    val cleanSite = injectionSite?.trim()?.takeIf { it.isNotEmpty() }
     val resolvedScheduledMillis = scheduledTimeMillis ?: dao.getScheduleById(scheduleId)?.let { sched ->
       LocalDate.parse(dateKey)
         .atTime(sched.hour, sched.minute)
@@ -123,6 +132,7 @@ class MedNoticeRepository(
           status = status,
           takenAtMillis = takenAtMillis,
           notes = notes,
+          injectionSite = cleanSite,
         )
       )
       existing.id
@@ -139,6 +149,7 @@ class MedNoticeRepository(
           scheduledTimeMillis = resolvedScheduledMillis,
           takenAtMillis = takenAtMillis,
           notes = notes,
+          injectionSite = cleanSite,
         )
       )
     }
@@ -153,6 +164,7 @@ class MedNoticeRepository(
     dosageOverride: String? = null,
     takenAtMillis: Long = System.currentTimeMillis(),
     notes: String = "",
+    injectionSite: String? = null,
   ): Long = dao.insertDoseLog(
     DoseLogEntity(
       medicationId = medication.id,
@@ -163,6 +175,7 @@ class MedNoticeRepository(
       logSource = DoseSource.AS_NEEDED,
       takenAtMillis = takenAtMillis,
       notes = notes.trim(),
+      injectionSite = injectionSite?.trim()?.takeIf { it.isNotEmpty() },
     )
   )
 
@@ -173,9 +186,11 @@ class MedNoticeRepository(
     notes: String = "",
     alsoSaveAsNeeded: Boolean = false,
     minIntervalHours: Int? = null,
+    injectionSite: String? = null,
   ): Long {
     val cleanName = medicationName.trim()
     val cleanDosage = dosage.trim()
+    val cleanSite = injectionSite?.trim()?.takeIf { it.isNotEmpty() }
     val savedMedId = if (alsoSaveAsNeeded && cleanName.isNotEmpty()) {
       dao.insertMedication(
         MedicationEntity(
@@ -199,6 +214,7 @@ class MedNoticeRepository(
         logSource = if (savedMedId != null) DoseSource.AS_NEEDED else DoseSource.MANUAL_ADHOC,
         takenAtMillis = takenAtMillis,
         notes = notes.trim(),
+        injectionSite = cleanSite,
       )
     )
   }

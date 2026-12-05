@@ -9,6 +9,7 @@ import com.mednotice.app.data.model.DoseStatus
 import com.mednotice.app.data.model.MedicationType
 import com.mednotice.app.data.repository.MedNoticeRepository
 import com.mednotice.app.domain.DoseIntervalCalculator
+import com.mednotice.app.domain.InjectionSiteTracker
 import com.mednotice.app.domain.ScheduleCalculator
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -27,6 +28,7 @@ data class MedicationCardItem(
   val medWithSchedules: MedicationWithSchedules,
   val scheduleSummary: String,
   val lastTakenSummary: String,
+  val injectionSiteSummary: String? = null,
 )
 
 data class MedicationsUiState(
@@ -95,10 +97,18 @@ class MedicationsViewModel(
         "Not taken yet"
       }
 
+      val rotationInfo = InjectionSiteTracker.computeRotationInfo(med, logs, nowMillis)
+      val injectionSiteSummary = rotationInfo?.let { info ->
+        val configText = InjectionSiteTracker.formatConfiguredSummary(info.configuredSites, info.rotateSites)
+        val statusText = info.reminderSummaryText()
+        listOfNotNull(configText, statusText).distinct().joinToString(" · ").takeIf { it.isNotBlank() }
+      }
+
       MedicationCardItem(
         medWithSchedules = item,
         scheduleSummary = scheduleSummary,
         lastTakenSummary = lastTakenSummary,
+        injectionSiteSummary = injectionSiteSummary,
       )
     }
 

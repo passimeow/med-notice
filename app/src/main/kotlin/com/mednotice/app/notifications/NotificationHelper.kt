@@ -50,6 +50,8 @@ class NotificationHelper(private val context: Context) {
     dosage: String,
     scheduledTimeText: String,
     isSnooze: Boolean,
+    injectionGuidance: String? = null,
+    suggestedInjectionSite: String? = null,
   ) {
     ensureChannelsCreated()
     if (!hasNotificationPermission()) return
@@ -73,6 +75,7 @@ class NotificationHelper(private val context: Context) {
       medicationName = medicationName,
       dosage = dosage,
       notificationId = notificationId,
+      injectionSite = suggestedInjectionSite,
     )
     val snoozePendingIntent = buildActionPendingIntent(
       action = ReminderReceiver.ACTION_SNOOZE,
@@ -94,7 +97,7 @@ class NotificationHelper(private val context: Context) {
     )
 
     val title = if (isSnooze) "Snoozed Reminder: $medicationName" else "Time for $medicationName"
-    val body = buildString {
+    val primaryLine = buildString {
       if (dosage.isNotBlank()) append(dosage)
       if (scheduledTimeText.isNotBlank()) {
         if (isNotEmpty()) append(" · ")
@@ -102,11 +105,22 @@ class NotificationHelper(private val context: Context) {
       }
       if (isEmpty()) append("Tap to log your dose in Med Notice")
     }
+    val guidanceLine = injectionGuidance?.takeIf { it.isNotBlank() }
+    val collapsedText = if (guidanceLine != null) {
+      "$guidanceLine · $primaryLine"
+    } else {
+      primaryLine
+    }
+    val expandedText = if (guidanceLine != null) {
+      "$primaryLine\n$guidanceLine"
+    } else {
+      primaryLine
+    }
 
-    val notification = NotificationCompat.Builder(context, CHANNEL_REMINDERS)
+    val builder = NotificationCompat.Builder(context, CHANNEL_REMINDERS)
       .setSmallIcon(R.drawable.ic_notification_pill)
       .setContentTitle(title)
-      .setContentText(body)
+      .setContentText(collapsedText)
       .setPriority(NotificationCompat.PRIORITY_HIGH)
       .setCategory(NotificationCompat.CATEGORY_REMINDER)
       .setAutoCancel(true)
@@ -114,7 +128,12 @@ class NotificationHelper(private val context: Context) {
       .addAction(0, "Mark Taken", takenPendingIntent)
       .addAction(0, "Snooze 15m", snoozePendingIntent)
       .addAction(0, "Skip", skipPendingIntent)
-      .build()
+
+    if (guidanceLine != null) {
+      builder.setStyle(NotificationCompat.BigTextStyle().bigText(expandedText))
+    }
+
+    val notification = builder.build()
 
     try {
       NotificationManagerCompat.from(context).notify(notificationId, notification)
@@ -135,6 +154,7 @@ class NotificationHelper(private val context: Context) {
     medicationName: String,
     dosage: String,
     notificationId: Int,
+    injectionSite: String? = null,
   ): PendingIntent {
     val intent = Intent(context, ReminderReceiver::class.java).apply {
       this.action = action
@@ -143,6 +163,9 @@ class NotificationHelper(private val context: Context) {
       putExtra(ReminderReceiver.EXTRA_MEDICATION_NAME, medicationName)
       putExtra(ReminderReceiver.EXTRA_DOSAGE, dosage)
       putExtra(ReminderReceiver.EXTRA_NOTIFICATION_ID, notificationId)
+      if (!injectionSite.isNullOrBlank()) {
+        putExtra(ReminderReceiver.EXTRA_INJECTION_SITE, injectionSite)
+      }
     }
     return PendingIntent.getBroadcast(
       context,

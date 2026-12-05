@@ -29,10 +29,48 @@ class HistoryExporterTest {
     )
 
     val csv = HistoryExporter.buildCsv(listOf(log), zone)
-    assertTrue(csv.startsWith("Date,Time,Medication,Dosage,Status,Source,Notes"))
+    assertTrue(csv.startsWith("Date,Time,Medication,Dosage,Status,Source,Injection Site,Notes"))
     assertTrue(csv.contains("\"Advil, Liqui-Gels\""))
     assertTrue(csv.contains("\"Took for \"\"sharp\"\" headache, with water\""))
     assertTrue(csv.contains("2026-12-01"))
+  }
+
+  @Test
+  fun exportIncludesInjectionSiteInCsvAndDoctorSummary() {
+    val now = ZonedDateTime.of(2026, 12, 4, 19, 0, 0, 0, zone)
+    val shot = MedicationEntity(
+      id = 2L,
+      name = "Weekly B12",
+      dosage = "1 mL",
+      form = com.mednotice.app.data.model.MedicationForm.INJECTION,
+      type = MedicationType.SCHEDULED,
+      injectionSitesCsv = "Left Arm|Right Arm",
+      rotateInjectionSites = true,
+    )
+    val log = DoseLogEntity(
+      id = 2L,
+      medicationId = 2L,
+      medicationName = "Weekly B12",
+      dosage = "1 mL",
+      status = DoseStatus.TAKEN,
+      logSource = DoseSource.SCHEDULED,
+      takenAtMillis = now.minusDays(7).toInstant().toEpochMilli(),
+      injectionSite = "Left Arm",
+    )
+
+    val csv = HistoryExporter.buildCsv(listOf(log), zone)
+    assertTrue(csv.contains(",Left Arm,"))
+
+    val summary = HistoryExporter.buildDoctorSummaryText(
+      medications = listOf(MedicationWithSchedules(shot, emptyList())),
+      allLogs = listOf(log),
+      range = ExportRange.LAST_30_DAYS,
+      now = now,
+      zoneId = zone,
+    )
+    assertTrue(summary.contains("Rotates: Left Arm → Right Arm"))
+    assertTrue(summary.contains("Last: Left Arm · Next: Right Arm"))
+    assertTrue(summary.contains("[Site: Left Arm]"))
   }
 
   @Test

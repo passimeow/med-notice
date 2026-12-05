@@ -167,6 +167,11 @@ fun MedNoticeApp(
       onMinIntervalChange = editorViewModel::updateMinInterval,
       onInstructionsChange = editorViewModel::updateInstructions,
       onColorTagChange = editorViewModel::updateColorTag,
+      onRotateInjectionSitesChange = editorViewModel::updateRotateInjectionSites,
+      onToggleInjectionSite = editorViewModel::toggleInjectionSite,
+      onApplyInjectionPreset = editorViewModel::applyInjectionPreset,
+      onAddCustomInjectionSite = editorViewModel::addCustomInjectionSite,
+      onRemoveInjectionSite = editorViewModel::removeInjectionSite,
       onAddScheduleTime = editorViewModel::addScheduleTime,
       onRemoveScheduleTime = editorViewModel::removeScheduleTime,
       onUpdateScheduleTime = editorViewModel::updateScheduleTime,
@@ -263,23 +268,27 @@ fun MedNoticeApp(
                   dosage = sampleDose?.medication?.dosage ?: "10 mg",
                   scheduledTimeText = sampleDose?.formattedTime ?: "Now",
                   isSnooze = false,
+                  injectionGuidance = sampleDose?.injectionRotation?.reminderSummaryText(),
+                  suggestedInjectionSite = sampleDose?.injectionRotation?.nextRecommendedSite,
                 )
                 scope.launch {
                   snackbarHostState.showSnackbar("Test reminder sent — pull down notifications to try Taken / Snooze / Skip")
                 }
               }
             },
-            onMarkScheduledDose = { dose, status ->
-              todayViewModel.markScheduledDose(dose, status)
+            onMarkScheduledDose = { dose, status, injectionSite ->
+              todayViewModel.markScheduledDose(dose, status, injectionSite)
               scope.launch {
                 val verb = if (status == DoseStatus.TAKEN) "Marked taken" else "Skipped"
-                snackbarHostState.showSnackbar("$verb: ${dose.medication.name}")
+                val siteSuffix = if (!injectionSite.isNullOrBlank()) " ($injectionSite)" else ""
+                snackbarHostState.showSnackbar("$verb: ${dose.medication.name}$siteSuffix")
               }
             },
             onUndoScheduledDose = todayViewModel::undoScheduledDose,
-            onQuickLogAsNeeded = { med ->
-              todayViewModel.quickLogAsNeeded(med) { logId ->
-                showDoseLoggedSnackbar(med.name, logId)
+            onQuickLogAsNeeded = { med, injectionSite ->
+              todayViewModel.quickLogAsNeeded(med, injectionSite) { logId ->
+                val label = if (!injectionSite.isNullOrBlank()) "${med.name} ($injectionSite)" else med.name
+                showDoseLoggedSnackbar(label, logId)
               }
             },
             onOpenManualSheet = { med ->
@@ -335,12 +344,14 @@ fun MedNoticeApp(
     ManualDoseSheet(
       savedMedications = todayState.activeMedications,
       asNeededStatuses = prnStatusMap,
+      injectionRotationStatuses = todayState.injectionRotationByMedId,
       preselectedMedication = manualSheetPreselectedMed,
       onDismiss = { showManualSheet = false },
-      onSubmitSaved = { med, dosage, takenAtMillis, notes ->
+      onSubmitSaved = { med, dosage, takenAtMillis, notes, injectionSite ->
         showManualSheet = false
-        todayViewModel.logSavedDoseManual(med, dosage, takenAtMillis, notes) { logId ->
-          showDoseLoggedSnackbar(med.name, logId)
+        todayViewModel.logSavedDoseManual(med, dosage, takenAtMillis, notes, injectionSite) { logId ->
+          val label = if (!injectionSite.isNullOrBlank()) "${med.name} ($injectionSite)" else med.name
+          showDoseLoggedSnackbar(label, logId)
         }
       },
       onSubmitAdHoc = { name, dosage, takenAtMillis, notes, saveAsNeeded, minIntervalHours ->

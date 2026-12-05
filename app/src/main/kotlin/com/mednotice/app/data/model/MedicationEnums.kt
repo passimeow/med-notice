@@ -10,7 +10,7 @@ enum class MedicationForm(val label: String) {
   CAPSULE("Capsule"),
   LIQUID("Liquid"),
   DROPS("Drops"),
-  INJECTION("Injection"),
+  INJECTION("Injectable"),
   OTHER("Other"),
 }
 
