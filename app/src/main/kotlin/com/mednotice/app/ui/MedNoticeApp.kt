@@ -5,10 +5,14 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -49,6 +53,7 @@ import com.mednotice.app.data.model.MedicationType
 import com.mednotice.app.di.AppContainer
 import com.mednotice.app.domain.ScheduledDoseState
 import com.mednotice.app.notifications.NotificationHelper
+import com.mednotice.app.notifications.ReminderReceiver
 import com.mednotice.app.ui.components.ExportHistorySheet
 import com.mednotice.app.ui.components.ManualDoseSheet
 import com.mednotice.app.ui.history.HistoryScreen
@@ -108,6 +113,15 @@ fun MedNoticeApp(
   var hasNotificationPermission by remember {
     mutableStateOf(container.notificationHelper.hasNotificationPermission())
   }
+  var canScheduleExactAlarms by remember {
+    mutableStateOf(container.reminderScheduler.canScheduleExactAlarms())
+  }
+
+  LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+    hasNotificationPermission = container.notificationHelper.hasNotificationPermission()
+    canScheduleExactAlarms = container.reminderScheduler.canScheduleExactAlarms()
+  }
+
   val permissionLauncher = rememberLauncherForActivityResult(
     contract = ActivityResultContracts.RequestPermission(),
   ) { granted ->
@@ -124,6 +138,15 @@ fun MedNoticeApp(
       permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
     } else {
       hasNotificationPermission = container.notificationHelper.hasNotificationPermission()
+    }
+  }
+
+  val requestExactAlarmPermission: () -> Unit = {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+      val settingsIntent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+        data = Uri.parse("package:${context.packageName}")
+      }
+      context.startActivity(settingsIntent)
     }
   }
 
@@ -254,7 +277,9 @@ fun MedNoticeApp(
           TodayScreen(
             uiState = todayState,
             needsNotificationPermission = !hasNotificationPermission,
+            needsExactAlarmPermission = !canScheduleExactAlarms,
             onRequestNotificationPermission = requestNotificationPermission,
+            onRequestExactAlarmPermission = requestExactAlarmPermission,
             onSendTestNotification = {
               if (!container.notificationHelper.hasNotificationPermission()) {
                 requestNotificationPermission()
@@ -262,26 +287,44 @@ fun MedNoticeApp(
                 val sampleDose = todayState.scheduledDoses.firstOrNull {
                   it.state != ScheduledDoseState.TAKEN
                 } ?: todayState.scheduledDoses.firstOrNull()
+                val testMedId = sampleDose?.medication?.id ?: 0L
+                val testScheduleId = sampleDose?.schedule?.id ?: 999L
+                val testMedName = sampleDose?.medication?.name ?: "Lisinopril"
+                val testDosage = sampleDose?.medication?.dosage ?: "10 mg"
+                val testTime = sampleDose?.formattedTime ?: "Now"
+                val testGuidance = sampleDose?.injectionRotation?.reminderSummaryText()
+                val testSite = sampleDose?.injectionRotation?.nextRecommendedSite
+
                 container.notificationHelper.showDoseReminder(
-                  medicationId = sampleDose?.medication?.id ?: 0L,
-                  scheduleId = sampleDose?.schedule?.id ?: 999L,
-                  medicationName = sampleDose?.medication?.name ?: "Lisinopril",
-                  dosage = sampleDose?.medication?.dosage ?: "10 mg",
-                  scheduledTimeText = sampleDose?.formattedTime ?: "Now",
+                  medicationId = testMedId,
+                  scheduleId = testScheduleId,
+                  medicationName = testMedName,
+                  dosage = testDosage,
+                  scheduledTimeText = testTime,
                   isSnooze = false,
-                  injectionGuidance = sampleDose?.injectionRotation?.reminderSummaryText(),
-                  suggestedInjectionSite = sampleDose?.injectionRotation?.nextRecommendedSite,
+                  injectionGuidance = testGuidance,
+                  suggestedInjectionSite = testSite,
+                  repeatCount = 0,
+                )
+                container.reminderScheduler.scheduleRepeatReminder(
+                  medicationId = testMedId,
+                  scheduleId = testScheduleId,
+                  medicationName = testMedName,
+                  dosage = testDosage,
+                  repeatCount = 1,
+                  repeatIntervalMinutes = ReminderReceiver.DEFAULT_REPEAT_INTERVAL_MINUTES,
+                  scheduledTimeText = testTime,
+                  injectionGuidance = testGuidance,
+                  suggestedInjectionSite = testSite,
                 )
                 scope.launch {
-                  snackbarHostState.showSnackbar("Test reminder sent — try Take, Remind in 5 min, or Skip on your phone or watch")
+                  snackbarHostState.showSnackbar("Test reminder sent — repeats every 3 min until you tap Take, Remind in 5 min, or Skip")
                 }
               }
             },
             onMarkScheduledDose = { dose, status, injectionSite ->
               todayViewModel.markScheduledDose(dose, status, injectionSite)
-              container.notificationHelper.cancelNotification(
-                NotificationHelper.notificationIdFor(dose.schedule.id)
-              )
+              container.notificationHelper.cancelAllNotificationsForSchedule(dose.schedule.id)
               scope.launch {
                 val verb = if (status == DoseStatus.TAKEN) "Marked taken" else "Skipped"
                 val siteSuffix = if (!injectionSite.isNullOrBlank()) " ($injectionSite)" else ""

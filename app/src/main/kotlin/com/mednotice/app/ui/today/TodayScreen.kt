@@ -84,7 +84,9 @@ import com.mednotice.app.ui.theme.MedNoticeTheme
 fun TodayScreen(
   uiState: TodayUiState,
   needsNotificationPermission: Boolean,
+  needsExactAlarmPermission: Boolean = false,
   onRequestNotificationPermission: () -> Unit,
+  onRequestExactAlarmPermission: () -> Unit = {},
   onSendTestNotification: () -> Unit,
   onMarkScheduledDose: (TodayScheduledDose, DoseStatus, String?) -> Unit,
   onUndoScheduledDose: (TodayScheduledDose) -> Unit,
@@ -146,6 +148,10 @@ fun TodayScreen(
       if (needsNotificationPermission) {
         item(key = "notif_banner") {
           NotificationPermissionBanner(onEnable = onRequestNotificationPermission)
+        }
+      } else if (needsExactAlarmPermission && uiState.hasAnyMedications) {
+        item(key = "exact_alarm_banner") {
+          ExactAlarmPermissionBanner(onEnable = onRequestExactAlarmPermission)
         }
       }
 
@@ -363,6 +369,42 @@ private fun NotificationPermissionBanner(onEnable: () -> Unit) {
       }
       FilledTonalButton(onClick = onEnable) {
         Text("Allow")
+      }
+    }
+  }
+}
+
+@Composable
+private fun ExactAlarmPermissionBanner(onEnable: () -> Unit) {
+  Surface(
+    shape = RoundedCornerShape(16.dp),
+    color = MaterialTheme.colorScheme.secondaryContainer,
+    modifier = Modifier.fillMaxWidth(),
+  ) {
+    Row(
+      modifier = Modifier.padding(14.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+      Icon(
+        imageVector = Icons.Rounded.Schedule,
+        contentDescription = null,
+        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+      )
+      Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+          text = "Enable exact timing",
+          style = MaterialTheme.typography.titleSmall,
+          color = MaterialTheme.colorScheme.onSecondaryContainer,
+        )
+        Text(
+          text = "Allow Alarms & reminders so 3-min follow-ups and 5-min snoozes fire right on time.",
+          style = MaterialTheme.typography.bodyMedium,
+          color = MaterialTheme.colorScheme.onSecondaryContainer,
+        )
+      }
+      FilledTonalButton(onClick = onEnable) {
+        Text("Settings")
       }
     }
   }

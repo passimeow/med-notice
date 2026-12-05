@@ -63,14 +63,21 @@ class NotificationHelper(private val context: Context) {
     isSnooze: Boolean,
     injectionGuidance: String? = null,
     suggestedInjectionSite: String? = null,
+    repeatCount: Int = 0,
   ) {
     ensureChannelsCreated()
     if (!hasNotificationPermission()) return
 
-    val notificationId = notificationIdFor(scheduleId)
+    // Clear any prior unread card for this schedule, then post under a fresh notification ID
+    // and dismissal ID so both Android heads-up and paired Wear OS watches alert freshly.
+    cancelAllNotificationsForSchedule(scheduleId)
+
+    val notificationId = notificationIdFor(scheduleId, repeatCount)
     val dateKey = ScheduleCalculator.dateKey(LocalDate.now())
     val openAppIntent = Intent(context, MainActivity::class.java).apply {
       flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+      putExtra(ReminderReceiver.EXTRA_SCHEDULE_ID, scheduleId)
+      putExtra(ReminderReceiver.EXTRA_MEDICATION_ID, medicationId)
     }
     val openAppPendingIntent = PendingIntent.getActivity(
       context,
@@ -79,12 +86,16 @@ class NotificationHelper(private val context: Context) {
       PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
 
-    val title = buildReminderTitle(medicationName, dosage, isSnooze)
+    val title = buildReminderTitle(medicationName, dosage, isSnooze, repeatCount)
     val primaryLine = buildString {
       if (dosage.isNotBlank()) append(dosage)
       if (scheduledTimeText.isNotBlank()) {
         if (isNotEmpty()) append(" · ")
         append("Scheduled for $scheduledTimeText")
+      }
+      if (repeatCount >= 1) {
+        if (isNotEmpty()) append(" · ")
+        append("Reminder #${repeatCount + 1}")
       }
       if (isEmpty()) append("Tap an action below to log your dose")
     }
@@ -117,16 +128,19 @@ class NotificationHelper(private val context: Context) {
     // Add actions in exact order: 1. Take, 2. Remind in 5 min, 3. Skip.
     // Configured with icons + showsUserInterface(false) + WearableExtender hints so
     // Wear OS and paired smartwatches bridge all three actions directly to the wrist.
+    val baseRequestCode = actionBaseRequestCode(scheduleId)
     orderedActionSpecs().forEachIndexed { idx, spec ->
       val pendingIntent = buildActionPendingIntent(
         action = spec.action,
-        requestCode = notificationId * 10 + (idx + 1),
+        requestCode = baseRequestCode + (idx + 1),
         medicationId = medicationId,
         scheduleId = scheduleId,
         medicationName = medicationName,
         dosage = dosage,
         notificationId = notificationId,
-        injectionSite = if (spec.action == ReminderReceiver.ACTION_MARK_TAKEN) suggestedInjectionSite else null,
+        scheduledTimeText = scheduledTimeText,
+        injectionGuidance = injectionGuidance,
+        injectionSite = suggestedInjectionSite,
       )
       val actionWearExtender = NotificationCompat.Action.WearableExtender()
         .setHintLaunchesActivity(false)
@@ -144,11 +158,11 @@ class NotificationHelper(private val context: Context) {
       builder.addAction(compatAction)
     }
 
-    // Bridge metadata for Wear OS (syncs dismissal between watch & phone without hiding phone actions)
+    // Bridge metadata for Wear OS (unique dismissal ID per repeat forces fresh wrist buzz)
     builder.extend(
       NotificationCompat.WearableExtender()
         .setBridgeTag(WEAR_BRIDGE_TAG)
-        .setDismissalId(dismissalIdFor(scheduleId, dateKey))
+        .setDismissalId(dismissalIdFor(scheduleId, dateKey, repeatCount))
         .setContentIntentAvailableOffline(false)
     )
 
@@ -169,6 +183,13 @@ class NotificationHelper(private val context: Context) {
     NotificationManagerCompat.from(context).cancel(notificationId)
   }
 
+  fun cancelAllNotificationsForSchedule(scheduleId: Long) {
+    val manager = NotificationManagerCompat.from(context)
+    for (attempt in 0..ReminderReceiver.MAX_REPEAT_ATTEMPTS) {
+      manager.cancel(notificationIdFor(scheduleId, attempt))
+    }
+  }
+
   private fun buildActionPendingIntent(
     action: String,
     requestCode: Int,
@@ -177,6 +198,8 @@ class NotificationHelper(private val context: Context) {
     medicationName: String,
     dosage: String,
     notificationId: Int,
+    scheduledTimeText: String = "",
+    injectionGuidance: String? = null,
     injectionSite: String? = null,
   ): PendingIntent {
     val intent = Intent(context, ReminderReceiver::class.java).apply {
@@ -186,6 +209,12 @@ class NotificationHelper(private val context: Context) {
       putExtra(ReminderReceiver.EXTRA_MEDICATION_NAME, medicationName)
       putExtra(ReminderReceiver.EXTRA_DOSAGE, dosage)
       putExtra(ReminderReceiver.EXTRA_NOTIFICATION_ID, notificationId)
+      if (scheduledTimeText.isNotBlank()) {
+        putExtra(ReminderReceiver.EXTRA_SCHEDULED_TIME_TEXT, scheduledTimeText)
+      }
+      if (!injectionGuidance.isNullOrBlank()) {
+        putExtra(ReminderReceiver.EXTRA_INJECTION_GUIDANCE, injectionGuidance)
+      }
       if (!injectionSite.isNullOrBlank()) {
         putExtra(ReminderReceiver.EXTRA_INJECTION_SITE, injectionSite)
       }
@@ -231,15 +260,29 @@ class NotificationHelper(private val context: Context) {
       medicationName: String,
       dosage: String,
       isSnooze: Boolean,
+      repeatCount: Int = 0,
     ): String {
       val medLabel = if (dosage.isNotBlank()) "$medicationName ($dosage)" else medicationName
-      return if (isSnooze) "Reminder: $medLabel" else "Time for $medLabel"
+      return when {
+        repeatCount >= 1 -> "Still due: $medLabel"
+        isSnooze -> "Reminder: $medLabel"
+        else -> "Time for $medLabel"
+      }
     }
 
-    fun notificationIdFor(scheduleId: Long): Int =
-      ((scheduleId % 90_000L).toInt() + 10_000)
+    fun notificationIdFor(scheduleId: Long, repeatCount: Int = 0): Int {
+      val base = ((scheduleId.coerceAtLeast(0L) % 4_000L).toInt() + 1) * 100
+      return base + (repeatCount.coerceAtLeast(0) % 50)
+    }
 
-    fun dismissalIdFor(scheduleId: Long, dateKey: String): String =
-      "med_notice_${scheduleId}_$dateKey"
+    private fun actionBaseRequestCode(scheduleId: Long): Int =
+      ((scheduleId.coerceAtLeast(0L) % 40_000L).toInt() + 1) * 10
+
+    fun dismissalIdFor(scheduleId: Long, dateKey: String, repeatCount: Int = 0): String =
+      if (repeatCount <= 0) {
+        "med_notice_${scheduleId}_$dateKey"
+      } else {
+        "med_notice_${scheduleId}_${dateKey}_r$repeatCount"
+      }
   }
 }

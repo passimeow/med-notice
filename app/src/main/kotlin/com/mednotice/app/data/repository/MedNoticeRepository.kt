@@ -153,7 +153,7 @@ class MedNoticeRepository(
         )
       )
     }
-    reminderScheduler.cancelSnooze(scheduleId)
+    reminderScheduler.cancelAllFollowUps(scheduleId)
     return logId
   }
 

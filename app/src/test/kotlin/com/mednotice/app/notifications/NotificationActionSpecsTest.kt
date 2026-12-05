@@ -30,31 +30,56 @@ class NotificationActionSpecsTest {
   }
 
   @Test
-  fun defaultSnoozeIsFiveMinutes() {
+  fun snoozeIsFiveMinutesAndRepeatIsThreeMinutes() {
     assertEquals(5, ReminderReceiver.DEFAULT_SNOOZE_MINUTES)
+    assertEquals(3, ReminderReceiver.DEFAULT_REPEAT_INTERVAL_MINUTES)
+    assertEquals(20, ReminderReceiver.MAX_REPEAT_ATTEMPTS)
   }
 
   @Test
-  fun reminderTitleIncludesDosageAndSnoozePrefix() {
+  fun reminderTitleReflectsInitialSnoozeAndRepeatStates() {
     assertEquals(
       "Time for Lisinopril (10 mg)",
-      NotificationHelper.buildReminderTitle("Lisinopril", "10 mg", isSnooze = false),
+      NotificationHelper.buildReminderTitle("Lisinopril", "10 mg", isSnooze = false, repeatCount = 0),
     )
     assertEquals(
       "Reminder: Lisinopril (10 mg)",
-      NotificationHelper.buildReminderTitle("Lisinopril", "10 mg", isSnooze = true),
+      NotificationHelper.buildReminderTitle("Lisinopril", "10 mg", isSnooze = true, repeatCount = 0),
+    )
+    assertEquals(
+      "Still due: Lisinopril (10 mg)",
+      NotificationHelper.buildReminderTitle("Lisinopril", "10 mg", isSnooze = false, repeatCount = 1),
     )
     assertEquals(
       "Time for Aspirin",
-      NotificationHelper.buildReminderTitle("Aspirin", "", isSnooze = false),
+      NotificationHelper.buildReminderTitle("Aspirin", "", isSnooze = false, repeatCount = 0),
     )
   }
 
   @Test
-  fun dismissalIdIsDeterministicPerScheduleAndDate() {
-    assertEquals(
-      "med_notice_42_2026-12-05",
-      NotificationHelper.dismissalIdFor(42L, "2026-12-05"),
-    )
+  fun repeatNotificationsUseFreshNotificationAndDismissalIds() {
+    val id0 = NotificationHelper.notificationIdFor(42L, repeatCount = 0)
+    val id1 = NotificationHelper.notificationIdFor(42L, repeatCount = 1)
+    val id2 = NotificationHelper.notificationIdFor(42L, repeatCount = 2)
+    val otherSchedId0 = NotificationHelper.notificationIdFor(43L, repeatCount = 0)
+
+    assertNotEquals(id0, id1)
+    assertNotEquals(id1, id2)
+    assertNotEquals(id0, otherSchedId0)
+
+    assertEquals("med_notice_42_2026-12-05", NotificationHelper.dismissalIdFor(42L, "2026-12-05", 0))
+    assertEquals("med_notice_42_2026-12-05_r1", NotificationHelper.dismissalIdFor(42L, "2026-12-05", 1))
+    assertEquals("med_notice_42_2026-12-05_r2", NotificationHelper.dismissalIdFor(42L, "2026-12-05", 2))
+  }
+
+  @Test
+  fun schedulerRequestCodesAreDisjointAcrossScheduleSnoozeAndRepeat() {
+    val schedCode = AndroidReminderScheduler.requestCodeForSchedule(42L)
+    val snoozeCode = AndroidReminderScheduler.requestCodeForSnooze(42L)
+    val repeatCode = AndroidReminderScheduler.requestCodeForRepeat(42L)
+
+    assertNotEquals(schedCode, snoozeCode)
+    assertNotEquals(schedCode, repeatCode)
+    assertNotEquals(snoozeCode, repeatCode)
   }
 }

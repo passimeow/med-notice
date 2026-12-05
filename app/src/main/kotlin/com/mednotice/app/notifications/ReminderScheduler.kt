@@ -13,7 +13,24 @@ interface ReminderScheduler {
     medicationName: String,
     dosage: String,
     snoozeMinutes: Int = ReminderReceiver.DEFAULT_SNOOZE_MINUTES,
+    scheduledTimeText: String = "",
+    injectionGuidance: String? = null,
+    suggestedInjectionSite: String? = null,
   )
   fun cancelSnooze(scheduleId: Long)
+  fun scheduleRepeatReminder(
+    medicationId: Long,
+    scheduleId: Long,
+    medicationName: String,
+    dosage: String,
+    repeatCount: Int,
+    repeatIntervalMinutes: Int = ReminderReceiver.DEFAULT_REPEAT_INTERVAL_MINUTES,
+    scheduledTimeText: String = "",
+    injectionGuidance: String? = null,
+    suggestedInjectionSite: String? = null,
+  )
+  fun cancelRepeatReminder(scheduleId: Long)
+  fun cancelAllFollowUps(scheduleId: Long)
+  fun canScheduleExactAlarms(): Boolean
   fun rescheduleAll(medications: List<MedicationWithSchedules>)
 }
