@@ -56,6 +56,8 @@ import com.mednotice.app.notifications.NotificationHelper
 import com.mednotice.app.notifications.ReminderReceiver
 import com.mednotice.app.ui.components.ExportHistorySheet
 import com.mednotice.app.ui.components.ManualDoseSheet
+import com.mednotice.app.ui.components.PendingReminderPrompt
+import com.mednotice.app.ui.components.ReminderActionSheet
 import com.mednotice.app.ui.history.HistoryScreen
 import com.mednotice.app.ui.history.HistoryViewModel
 import com.mednotice.app.ui.medications.AddEditMedicationScreen
@@ -82,6 +84,8 @@ private data class EditorTarget(
 @Composable
 fun MedNoticeApp(
   container: AppContainer,
+  pendingReminderPrompt: PendingReminderPrompt? = null,
+  onClearReminderPrompt: () -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   val context = LocalContext.current
@@ -318,7 +322,7 @@ fun MedNoticeApp(
                   suggestedInjectionSite = testSite,
                 )
                 scope.launch {
-                  snackbarHostState.showSnackbar("Test reminder sent — repeats every 3 min until you tap Take, Remind in 5 min, or Skip")
+                  snackbarHostState.showSnackbar("Test reminder sent — expand notification or check watch for Take, Remind in 5 min, Snooze 1 hr, Skip")
                 }
               }
             },
@@ -437,6 +441,84 @@ fun MedNoticeApp(
       onShareCsv = { csvText, fileName ->
         showExportSheet = false
         shareCsvFile(context, csvText, fileName)
+      },
+    )
+  }
+
+  if (pendingReminderPrompt != null) {
+    val prompt = pendingReminderPrompt
+    val rotationInfo = todayState.injectionRotationByMedId[prompt.medicationId]
+    ReminderActionSheet(
+      prompt = prompt,
+      rotationInfo = rotationInfo,
+      onDismiss = onClearReminderPrompt,
+      onTake = { chosenSite ->
+        container.reminderScheduler.cancelAllFollowUps(prompt.scheduleId)
+        container.notificationHelper.cancelAllNotificationsForSchedule(prompt.scheduleId)
+        todayViewModel.markScheduledDoseFromPrompt(
+          medicationId = prompt.medicationId,
+          scheduleId = prompt.scheduleId,
+          medicationName = prompt.medicationName,
+          dosage = prompt.dosage,
+          status = DoseStatus.TAKEN,
+          injectionSite = chosenSite,
+        )
+        onClearReminderPrompt()
+        scope.launch {
+          val siteSuffix = if (!chosenSite.isNullOrBlank()) " ($chosenSite)" else ""
+          snackbarHostState.showSnackbar("Marked taken: ${prompt.medicationName}$siteSuffix")
+        }
+      },
+      onRemindIn5Min = {
+        container.reminderScheduler.cancelRepeatReminder(prompt.scheduleId)
+        container.notificationHelper.cancelAllNotificationsForSchedule(prompt.scheduleId)
+        container.reminderScheduler.scheduleSnooze(
+          medicationId = prompt.medicationId,
+          scheduleId = prompt.scheduleId,
+          medicationName = prompt.medicationName,
+          dosage = prompt.dosage,
+          snoozeMinutes = ReminderReceiver.DEFAULT_SNOOZE_MINUTES,
+          scheduledTimeText = prompt.scheduledTimeText,
+          injectionGuidance = prompt.injectionGuidance,
+          suggestedInjectionSite = prompt.suggestedInjectionSite,
+        )
+        onClearReminderPrompt()
+        scope.launch {
+          snackbarHostState.showSnackbar("Will remind you in 5 minutes")
+        }
+      },
+      onSnooze1Hour = {
+        container.reminderScheduler.cancelRepeatReminder(prompt.scheduleId)
+        container.notificationHelper.cancelAllNotificationsForSchedule(prompt.scheduleId)
+        container.reminderScheduler.scheduleSnooze(
+          medicationId = prompt.medicationId,
+          scheduleId = prompt.scheduleId,
+          medicationName = prompt.medicationName,
+          dosage = prompt.dosage,
+          snoozeMinutes = ReminderReceiver.DEFAULT_SNOOZE_1H_MINUTES,
+          scheduledTimeText = prompt.scheduledTimeText,
+          injectionGuidance = prompt.injectionGuidance,
+          suggestedInjectionSite = prompt.suggestedInjectionSite,
+        )
+        onClearReminderPrompt()
+        scope.launch {
+          snackbarHostState.showSnackbar("Snoozed ${prompt.medicationName} for 1 hour")
+        }
+      },
+      onSkip = {
+        container.reminderScheduler.cancelAllFollowUps(prompt.scheduleId)
+        container.notificationHelper.cancelAllNotificationsForSchedule(prompt.scheduleId)
+        todayViewModel.markScheduledDoseFromPrompt(
+          medicationId = prompt.medicationId,
+          scheduleId = prompt.scheduleId,
+          medicationName = prompt.medicationName,
+          dosage = prompt.dosage,
+          status = DoseStatus.SKIPPED,
+        )
+        onClearReminderPrompt()
+        scope.launch {
+          snackbarHostState.showSnackbar("Skipped: ${prompt.medicationName}")
+        }
       },
     )
   }

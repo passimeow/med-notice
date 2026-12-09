@@ -143,8 +143,13 @@ class ReminderReceiver : BroadcastReceiver() {
             container.notificationHelper.cancelNotification(notificationId)
           }
 
-          ACTION_SNOOZE -> {
+          ACTION_SNOOZE, ACTION_SNOOZE_1H -> {
             if (scheduleId > 0L) {
+              val pauseMinutes = if (action == ACTION_SNOOZE_1H) {
+                DEFAULT_SNOOZE_1H_MINUTES
+              } else {
+                DEFAULT_SNOOZE_MINUTES
+              }
               container.reminderScheduler.cancelRepeatReminder(scheduleId)
               container.notificationHelper.cancelAllNotificationsForSchedule(scheduleId)
               container.reminderScheduler.scheduleSnooze(
@@ -152,7 +157,7 @@ class ReminderReceiver : BroadcastReceiver() {
                 scheduleId = scheduleId,
                 medicationName = medName,
                 dosage = dosage,
-                snoozeMinutes = DEFAULT_SNOOZE_MINUTES,
+                snoozeMinutes = pauseMinutes,
                 scheduledTimeText = intent.getStringExtra(EXTRA_SCHEDULED_TIME_TEXT).orEmpty(),
                 injectionGuidance = intent.getStringExtra(EXTRA_INJECTION_GUIDANCE),
                 suggestedInjectionSite = intent.getStringExtra(EXTRA_INJECTION_SITE),
@@ -172,8 +177,10 @@ class ReminderReceiver : BroadcastReceiver() {
     const val ACTION_REPEAT_TRIGGER = "com.mednotice.app.action.REPEAT_TRIGGER"
     const val ACTION_MARK_TAKEN = "com.mednotice.app.action.MARK_TAKEN"
     const val ACTION_SNOOZE = "com.mednotice.app.action.SNOOZE"
+    const val ACTION_SNOOZE_1H = "com.mednotice.app.action.SNOOZE_1H"
     const val ACTION_SKIP = "com.mednotice.app.action.SKIP"
 
+    const val EXTRA_OPEN_REMINDER_SHEET = "extra_open_reminder_sheet"
     const val EXTRA_MEDICATION_ID = "extra_medication_id"
     const val EXTRA_SCHEDULE_ID = "extra_schedule_id"
     const val EXTRA_MEDICATION_NAME = "extra_medication_name"
@@ -188,6 +195,7 @@ class ReminderReceiver : BroadcastReceiver() {
     const val EXTRA_INJECTION_SITE = "extra_injection_site"
 
     const val DEFAULT_SNOOZE_MINUTES = 5
+    const val DEFAULT_SNOOZE_1H_MINUTES = 60
     const val DEFAULT_REPEAT_INTERVAL_MINUTES = 3
     const val MAX_REPEAT_ATTEMPTS = 20
   }

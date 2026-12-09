@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="notif_title">#161D1D</color>
+    <color name="notif_subtitle">#3F4948</color>
+    <color name="notif_primary_bg">#006A6A</color>
+    <color name="notif_primary_text">#FFFFFF</color>
+    <color name="notif_tonal_bg">#CCE8E7</color>
+    <color name="notif_tonal_text">#051F1F</color>
+    <color name="notif_outlined_bg">#00000000</color>
+    <color name="notif_outlined_stroke">#98A5A4</color>
+    <color name="notif_outlined_text">#3F4948</color>
+    <color name="notif_site_bg">#DDF5F4</color>
+    <color name="notif_site_text">#004F4F</color>
+</resources>

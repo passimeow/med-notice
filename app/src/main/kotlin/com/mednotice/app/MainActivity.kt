@@ -9,11 +9,16 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mednotice.app.notifications.ReminderReceiver
 import com.mednotice.app.ui.MedNoticeApp
+import com.mednotice.app.ui.components.PendingReminderPrompt
 import com.mednotice.app.ui.theme.MedNoticeTheme
+import kotlinx.coroutines.flow.MutableStateFlow
 
 class MainActivity : ComponentActivity() {
+  private val pendingReminderPrompt = MutableStateFlow<PendingReminderPrompt?>(null)
+
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     val container = (application as MedNoticeApplication).container
@@ -22,11 +27,16 @@ class MainActivity : ComponentActivity() {
     enableEdgeToEdge()
     setContent {
       MedNoticeTheme {
+        val activePrompt = pendingReminderPrompt.collectAsStateWithLifecycle().value
         Surface(
           modifier = Modifier.fillMaxSize(),
           color = MaterialTheme.colorScheme.background,
         ) {
-          MedNoticeApp(container = container)
+          MedNoticeApp(
+            container = container,
+            pendingReminderPrompt = activePrompt,
+            onClearReminderPrompt = { pendingReminderPrompt.value = null },
+          )
         }
       }
     }
@@ -34,17 +44,27 @@ class MainActivity : ComponentActivity() {
 
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
+    setIntent(intent)
     handleLaunchIntent(intent)
   }
 
   private fun handleLaunchIntent(intent: Intent?) {
-    val scheduleId = intent?.getLongExtra(ReminderReceiver.EXTRA_SCHEDULE_ID, -1L) ?: -1L
-    val medicationId = intent?.getLongExtra(ReminderReceiver.EXTRA_MEDICATION_ID, -1L) ?: -1L
-    // If opened from a synthetic test reminder (no real medication row), stop its test repeat loop
-    if (scheduleId > 0L && medicationId <= 0L) {
-      val container = (application as MedNoticeApplication).container
-      container.reminderScheduler.cancelAllFollowUps(scheduleId)
-      container.notificationHelper.cancelAllNotificationsForSchedule(scheduleId)
+    if (intent == null) return
+    val openSheet = intent.getBooleanExtra(ReminderReceiver.EXTRA_OPEN_REMINDER_SHEET, false)
+    val scheduleId = intent.getLongExtra(ReminderReceiver.EXTRA_SCHEDULE_ID, -1L)
+    val medicationId = intent.getLongExtra(ReminderReceiver.EXTRA_MEDICATION_ID, -1L)
+
+    if (openSheet && scheduleId > 0L) {
+      pendingReminderPrompt.value = PendingReminderPrompt(
+        medicationId = medicationId,
+        scheduleId = scheduleId,
+        medicationName = intent.getStringExtra(ReminderReceiver.EXTRA_MEDICATION_NAME).orEmpty(),
+        dosage = intent.getStringExtra(ReminderReceiver.EXTRA_DOSAGE).orEmpty(),
+        scheduledTimeText = intent.getStringExtra(ReminderReceiver.EXTRA_SCHEDULED_TIME_TEXT).orEmpty(),
+        injectionGuidance = intent.getStringExtra(ReminderReceiver.EXTRA_INJECTION_GUIDANCE),
+        suggestedInjectionSite = intent.getStringExtra(ReminderReceiver.EXTRA_INJECTION_SITE),
+      )
+      intent.removeExtra(ReminderReceiver.EXTRA_OPEN_REMINDER_SHEET)
     }
   }
 }

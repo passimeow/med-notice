@@ -9,9 +9,9 @@ import org.junit.Test
 class NotificationActionSpecsTest {
 
   @Test
-  fun actionSpecsAreOrderedTakeRemind5MinSkip() {
+  fun actionSpecsAreOrderedTakeRemind5MinSnooze1HrSkip() {
     val specs = NotificationHelper.orderedActionSpecs()
-    assertEquals(3, specs.size)
+    assertEquals(4, specs.size)
 
     assertEquals(ReminderReceiver.ACTION_MARK_TAKEN, specs[0].action)
     assertEquals("Take", specs[0].label)
@@ -23,15 +23,24 @@ class NotificationActionSpecsTest {
     assertFalse(specs[1].displayInlineOnWatch)
     assertNotEquals(0, specs[1].iconRes)
 
-    assertEquals(ReminderReceiver.ACTION_SKIP, specs[2].action)
-    assertEquals("Skip", specs[2].label)
+    assertEquals(ReminderReceiver.ACTION_SNOOZE_1H, specs[2].action)
+    assertEquals("Snooze 1 hr", specs[2].label)
     assertFalse(specs[2].displayInlineOnWatch)
     assertNotEquals(0, specs[2].iconRes)
+
+    assertEquals(ReminderReceiver.ACTION_SKIP, specs[3].action)
+    assertEquals("Skip", specs[3].label)
+    assertFalse(specs[3].displayInlineOnWatch)
+    assertNotEquals(0, specs[3].iconRes)
+
+    // All 4 RemoteViews buttons must map to distinct view IDs
+    assertEquals(4, specs.map { it.remoteViewButtonId }.distinct().size)
   }
 
   @Test
-  fun snoozeIsFiveMinutesAndRepeatIsThreeMinutes() {
+  fun snoozeAndRepeatIntervalsMatchConfiguredValues() {
     assertEquals(5, ReminderReceiver.DEFAULT_SNOOZE_MINUTES)
+    assertEquals(60, ReminderReceiver.DEFAULT_SNOOZE_1H_MINUTES)
     assertEquals(3, ReminderReceiver.DEFAULT_REPEAT_INTERVAL_MINUTES)
     assertEquals(20, ReminderReceiver.MAX_REPEAT_ATTEMPTS)
   }

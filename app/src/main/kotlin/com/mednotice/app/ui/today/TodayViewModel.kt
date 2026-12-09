@@ -121,6 +121,27 @@ class TodayViewModel(
     }
   }
 
+  fun markScheduledDoseFromPrompt(
+    medicationId: Long,
+    scheduleId: Long,
+    medicationName: String,
+    dosage: String,
+    status: DoseStatus,
+    injectionSite: String? = null,
+  ) {
+    if (medicationId <= 0L || scheduleId <= 0L) return
+    viewModelScope.launch {
+      repository.markScheduledDose(
+        medicationId = medicationId,
+        scheduleId = scheduleId,
+        medicationName = medicationName,
+        dosage = dosage,
+        status = status,
+        injectionSite = injectionSite,
+      )
+    }
+  }
+
   fun undoScheduledDose(dose: TodayScheduledDose) {
     viewModelScope.launch {
       repository.undoScheduledDose(dose.schedule.id, dose.dateKey)
