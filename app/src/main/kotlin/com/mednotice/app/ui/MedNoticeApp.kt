@@ -322,7 +322,7 @@ fun MedNoticeApp(
                   suggestedInjectionSite = testSite,
                 )
                 scope.launch {
-                  snackbarHostState.showSnackbar("Test reminder sent — expand notification or check watch for Take, Remind in 5 min, Snooze 1 hr, Skip")
+                  snackbarHostState.showSnackbar("Test reminder sent — repeats every 3 min until you tap Take, Snooze 1 hr, or Skip")
                 }
               }
             },
@@ -467,24 +467,6 @@ fun MedNoticeApp(
         scope.launch {
           val siteSuffix = if (!chosenSite.isNullOrBlank()) " ($chosenSite)" else ""
           snackbarHostState.showSnackbar("Marked taken: ${prompt.medicationName}$siteSuffix")
-        }
-      },
-      onRemindIn5Min = {
-        container.reminderScheduler.cancelRepeatReminder(prompt.scheduleId)
-        container.notificationHelper.cancelAllNotificationsForSchedule(prompt.scheduleId)
-        container.reminderScheduler.scheduleSnooze(
-          medicationId = prompt.medicationId,
-          scheduleId = prompt.scheduleId,
-          medicationName = prompt.medicationName,
-          dosage = prompt.dosage,
-          snoozeMinutes = ReminderReceiver.DEFAULT_SNOOZE_MINUTES,
-          scheduledTimeText = prompt.scheduledTimeText,
-          injectionGuidance = prompt.injectionGuidance,
-          suggestedInjectionSite = prompt.suggestedInjectionSite,
-        )
-        onClearReminderPrompt()
-        scope.launch {
-          snackbarHostState.showSnackbar("Will remind you in 5 minutes")
         }
       },
       onSnooze1Hour = {

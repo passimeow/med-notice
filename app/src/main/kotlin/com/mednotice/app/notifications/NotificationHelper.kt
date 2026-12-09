@@ -9,8 +9,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
-import android.view.View
-import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -23,7 +21,6 @@ data class ReminderActionSpec(
   val action: String,
   val label: String,
   val iconRes: Int,
-  val remoteViewButtonId: Int,
   val displayInlineOnWatch: Boolean = false,
 )
 
@@ -72,7 +69,7 @@ class NotificationHelper(private val context: Context) {
     if (!hasNotificationPermission()) return
 
     // Clear any prior unread card for this schedule, then post under a fresh notification ID
-    // and dismissal ID so both Android heads-up and paired Wear OS watches alert freshly.
+    // and dismissal ID so both Android heads-up and paired watches alert freshly every 3 min.
     cancelAllNotificationsForSchedule(scheduleId)
 
     val notificationId = notificationIdFor(scheduleId, repeatCount)
@@ -110,7 +107,7 @@ class NotificationHelper(private val context: Context) {
         if (isNotEmpty()) append(" · ")
         append("Reminder #${repeatCount + 1}")
       }
-      if (isEmpty()) append("Tap to choose Take, Remind in 5 min, Snooze 1 hr, or Skip")
+      if (isEmpty()) append("Tap an action below to log your dose")
     }
     val guidanceLine = injectionGuidance?.takeIf { it.isNotBlank() }
     val collapsedText = if (guidanceLine != null) {
@@ -118,27 +115,28 @@ class NotificationHelper(private val context: Context) {
     } else {
       primaryLine
     }
-
-    // Custom expanded phone layout displaying all 4 buttons cleanly in a 2x2 grid:
-    // Row 1: Take | Remind in 5 min
-    // Row 2: Snooze 1 hr | Skip
-    val expandedViews = RemoteViews(context.packageName, R.layout.notification_reminder_expanded).apply {
-      setTextViewText(R.id.notif_title, title)
-      setTextViewText(R.id.notif_subtitle, primaryLine)
-      if (guidanceLine != null) {
-        setViewVisibility(R.id.notif_injection_guidance, View.VISIBLE)
-        setTextViewText(R.id.notif_injection_guidance, guidanceLine)
-      } else {
-        setViewVisibility(R.id.notif_injection_guidance, View.GONE)
-      }
+    val expandedText = if (guidanceLine != null) {
+      "$primaryLine\n$guidanceLine"
+    } else {
+      primaryLine
     }
 
-    // WearableExtender delivers all 4 ordered actions directly to Wear OS watches
-    val wearableExtender = NotificationCompat.WearableExtender()
-      .setBridgeTag(WEAR_BRIDGE_TAG)
-      .setDismissalId(dismissalIdFor(scheduleId, dateKey, repeatCount))
-      .setContentIntentAvailableOffline(false)
+    val builder = NotificationCompat.Builder(context, CHANNEL_REMINDERS)
+      .setSmallIcon(R.drawable.ic_notification_pill)
+      .setContentTitle(title)
+      .setContentText(collapsedText)
+      .setPriority(NotificationCompat.PRIORITY_HIGH)
+      .setCategory(NotificationCompat.CATEGORY_REMINDER)
+      .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+      .setLocalOnly(false)
+      .setOnlyAlertOnce(false)
+      .setWhen(System.currentTimeMillis())
+      .setShowWhen(true)
+      .setAutoCancel(true)
+      .setContentIntent(openAppPendingIntent)
 
+    // Native 3-action notification in exact order: 1. Take, 2. Snooze 1 hr, 3. Skip.
+    // Works natively on Android phones AND bridges cleanly to Wear OS and all paired smartwatches.
     val baseRequestCode = actionBaseRequestCode(scheduleId)
     orderedActionSpecs().forEachIndexed { idx, spec ->
       val pendingIntent = buildActionPendingIntent(
@@ -154,16 +152,11 @@ class NotificationHelper(private val context: Context) {
         injectionSite = suggestedInjectionSite,
       )
 
-      // Bind phone 2x2 button click
-      expandedViews.setTextViewText(spec.remoteViewButtonId, spec.label)
-      expandedViews.setOnClickPendingIntent(spec.remoteViewButtonId, pendingIntent)
-
-      // Bind Wear OS watch action
       val actionWearExtender = NotificationCompat.Action.WearableExtender()
         .setHintLaunchesActivity(false)
         .setHintDisplayActionInline(spec.displayInlineOnWatch)
 
-      val wearAction = NotificationCompat.Action.Builder(
+      val compatAction = NotificationCompat.Action.Builder(
         spec.iconRes,
         spec.label,
         pendingIntent,
@@ -172,26 +165,22 @@ class NotificationHelper(private val context: Context) {
         .extend(actionWearExtender)
         .build()
 
-      wearableExtender.addAction(wearAction)
+      builder.addAction(compatAction)
     }
 
-    val notification = NotificationCompat.Builder(context, CHANNEL_REMINDERS)
-      .setSmallIcon(R.drawable.ic_notification_pill)
-      .setContentTitle(title)
-      .setContentText(collapsedText)
-      .setStyle(NotificationCompat.DecoratedCustomViewStyle())
-      .setCustomBigContentView(expandedViews)
-      .setPriority(NotificationCompat.PRIORITY_HIGH)
-      .setCategory(NotificationCompat.CATEGORY_REMINDER)
-      .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-      .setLocalOnly(false)
-      .setOnlyAlertOnce(false)
-      .setWhen(System.currentTimeMillis())
-      .setShowWhen(true)
-      .setAutoCancel(true)
-      .setContentIntent(openAppPendingIntent)
-      .extend(wearableExtender)
-      .build()
+    // Bridge metadata for Wear OS (unique dismissal ID per 3-min repeat forces fresh wrist buzz)
+    builder.extend(
+      NotificationCompat.WearableExtender()
+        .setBridgeTag(WEAR_BRIDGE_TAG)
+        .setDismissalId(dismissalIdFor(scheduleId, dateKey, repeatCount))
+        .setContentIntentAvailableOffline(false)
+    )
+
+    if (guidanceLine != null) {
+      builder.setStyle(NotificationCompat.BigTextStyle().bigText(expandedText))
+    }
+
+    val notification = builder.build()
 
     try {
       NotificationManagerCompat.from(context).notify(notificationId, notification)
@@ -253,7 +242,6 @@ class NotificationHelper(private val context: Context) {
     const val WEAR_BRIDGE_TAG = "med_reminders"
 
     const val ACTION_LABEL_TAKE = "Take"
-    const val ACTION_LABEL_REMIND_5M = "Remind in 5 min"
     const val ACTION_LABEL_SNOOZE_1H = "Snooze 1 hr"
     const val ACTION_LABEL_SKIP = "Skip"
 
@@ -262,28 +250,18 @@ class NotificationHelper(private val context: Context) {
         action = ReminderReceiver.ACTION_MARK_TAKEN,
         label = ACTION_LABEL_TAKE,
         iconRes = R.drawable.ic_action_take,
-        remoteViewButtonId = R.id.btn_notif_take,
         displayInlineOnWatch = true,
-      ),
-      ReminderActionSpec(
-        action = ReminderReceiver.ACTION_SNOOZE,
-        label = ACTION_LABEL_REMIND_5M,
-        iconRes = R.drawable.ic_action_snooze,
-        remoteViewButtonId = R.id.btn_notif_remind_5m,
-        displayInlineOnWatch = false,
       ),
       ReminderActionSpec(
         action = ReminderReceiver.ACTION_SNOOZE_1H,
         label = ACTION_LABEL_SNOOZE_1H,
         iconRes = R.drawable.ic_action_snooze_hour,
-        remoteViewButtonId = R.id.btn_notif_snooze_1h,
         displayInlineOnWatch = false,
       ),
       ReminderActionSpec(
         action = ReminderReceiver.ACTION_SKIP,
         label = ACTION_LABEL_SKIP,
         iconRes = R.drawable.ic_action_skip,
-        remoteViewButtonId = R.id.btn_notif_skip,
         displayInlineOnWatch = false,
       ),
     )

@@ -276,7 +276,7 @@ fun AddEditMedicationScreen(
 
         if (uiState.type == MedicationType.SCHEDULED) {
           Text(
-            text = "Med Notice sends phone & watch reminders every 3 min until you choose Take, Remind in 5 min, Snooze 1 hr, or Skip.",
+            text = "Med Notice sends phone & watch reminders every 3 min until you choose Take, Snooze 1 hr, or Skip.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )

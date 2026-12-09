@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Medication
@@ -67,7 +66,6 @@ fun ReminderActionSheet(
   rotationInfo: InjectionRotationInfo?,
   onDismiss: () -> Unit,
   onTake: (selectedSite: String?) -> Unit,
-  onRemindIn5Min: () -> Unit,
   onSnooze1Hour: () -> Unit,
   onSkip: () -> Unit,
 ) {
@@ -81,7 +79,6 @@ fun ReminderActionSheet(
       prompt = prompt,
       rotationInfo = rotationInfo,
       onTake = onTake,
-      onRemindIn5Min = onRemindIn5Min,
       onSnooze1Hour = onSnooze1Hour,
       onSkip = onSkip,
     )
@@ -94,7 +91,6 @@ internal fun ReminderActionSheetContent(
   prompt: PendingReminderPrompt,
   rotationInfo: InjectionRotationInfo?,
   onTake: (selectedSite: String?) -> Unit,
-  onRemindIn5Min: () -> Unit,
   onSnooze1Hour: () -> Unit,
   onSkip: () -> Unit,
   modifier: Modifier = Modifier,
@@ -214,7 +210,7 @@ internal fun ReminderActionSheetContent(
       }
     }
 
-    // Exact 4 ordered options: 1. Take, 2. Remind in 5 min, 3. Snooze 1 hour, 4. Skip
+    // Exact 3 ordered options: 1. Take, 2. Snooze 1 hr, 3. Skip
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
       Button(
         onClick = {
@@ -239,18 +235,6 @@ internal fun ReminderActionSheetContent(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
       ) {
         FilledTonalButton(
-          onClick = onRemindIn5Min,
-          modifier = Modifier
-            .weight(1f)
-            .height(50.dp),
-          shape = RoundedCornerShape(14.dp),
-        ) {
-          Icon(Icons.Rounded.Alarm, contentDescription = null, modifier = Modifier.size(18.dp))
-          Spacer(modifier = Modifier.width(6.dp))
-          Text("Remind in 5", style = MaterialTheme.typography.labelLarge)
-        }
-
-        FilledTonalButton(
           onClick = onSnooze1Hour,
           modifier = Modifier
             .weight(1f)
@@ -261,18 +245,18 @@ internal fun ReminderActionSheetContent(
           Spacer(modifier = Modifier.width(6.dp))
           Text("Snooze 1 hr", style = MaterialTheme.typography.labelLarge)
         }
-      }
 
-      OutlinedButton(
-        onClick = onSkip,
-        modifier = Modifier
-          .fillMaxWidth()
-          .height(48.dp),
-        shape = RoundedCornerShape(14.dp),
-      ) {
-        Icon(Icons.Rounded.SkipNext, contentDescription = null, modifier = Modifier.size(18.dp))
-        Spacer(modifier = Modifier.width(6.dp))
-        Text("Skip", style = MaterialTheme.typography.labelLarge)
+        OutlinedButton(
+          onClick = onSkip,
+          modifier = Modifier
+            .weight(1f)
+            .height(50.dp),
+          shape = RoundedCornerShape(14.dp),
+        ) {
+          Icon(Icons.Rounded.SkipNext, contentDescription = null, modifier = Modifier.size(18.dp))
+          Spacer(modifier = Modifier.width(6.dp))
+          Text("Skip", style = MaterialTheme.typography.labelLarge)
+        }
       }
     }
   }
@@ -302,7 +286,6 @@ fun ReminderActionSheetPreview() {
           nextRecommendedSite = "Right Arm",
         ),
         onTake = {},
-        onRemindIn5Min = {},
         onSnooze1Hour = {},
         onSkip = {},
         modifier = Modifier.padding(top = 20.dp),

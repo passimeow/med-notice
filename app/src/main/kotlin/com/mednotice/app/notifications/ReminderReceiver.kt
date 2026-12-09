@@ -145,11 +145,6 @@ class ReminderReceiver : BroadcastReceiver() {
 
           ACTION_SNOOZE, ACTION_SNOOZE_1H -> {
             if (scheduleId > 0L) {
-              val pauseMinutes = if (action == ACTION_SNOOZE_1H) {
-                DEFAULT_SNOOZE_1H_MINUTES
-              } else {
-                DEFAULT_SNOOZE_MINUTES
-              }
               container.reminderScheduler.cancelRepeatReminder(scheduleId)
               container.notificationHelper.cancelAllNotificationsForSchedule(scheduleId)
               container.reminderScheduler.scheduleSnooze(
@@ -157,7 +152,7 @@ class ReminderReceiver : BroadcastReceiver() {
                 scheduleId = scheduleId,
                 medicationName = medName,
                 dosage = dosage,
-                snoozeMinutes = pauseMinutes,
+                snoozeMinutes = DEFAULT_SNOOZE_1H_MINUTES,
                 scheduledTimeText = intent.getStringExtra(EXTRA_SCHEDULED_TIME_TEXT).orEmpty(),
                 injectionGuidance = intent.getStringExtra(EXTRA_INJECTION_GUIDANCE),
                 suggestedInjectionSite = intent.getStringExtra(EXTRA_INJECTION_SITE),
@@ -194,7 +189,6 @@ class ReminderReceiver : BroadcastReceiver() {
     const val EXTRA_INJECTION_GUIDANCE = "extra_injection_guidance"
     const val EXTRA_INJECTION_SITE = "extra_injection_site"
 
-    const val DEFAULT_SNOOZE_MINUTES = 5
     const val DEFAULT_SNOOZE_1H_MINUTES = 60
     const val DEFAULT_REPEAT_INTERVAL_MINUTES = 3
     const val MAX_REPEAT_ATTEMPTS = 20
