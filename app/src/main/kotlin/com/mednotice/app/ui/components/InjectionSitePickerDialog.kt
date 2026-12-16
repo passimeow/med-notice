@@ -2,24 +2,18 @@ package com.mednotice.app.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Vaccines
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -30,11 +24,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.mednotice.app.domain.InjectionArea
 import com.mednotice.app.domain.InjectionRotationInfo
+import com.mednotice.app.domain.InjectionSide
 import com.mednotice.app.domain.InjectionSiteTracker
+import com.mednotice.app.domain.ParsedInjectionSite
+import com.mednotice.app.ui.theme.MedNoticeTheme
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun InjectionSitePickerDialog(
   medicationName: String,
@@ -43,26 +41,22 @@ fun InjectionSitePickerDialog(
   onDismiss: () -> Unit,
   onConfirm: (selectedSite: String?) -> Unit,
 ) {
-  val suggestedSite = rotationInfo?.nextRecommendedSite.orEmpty()
-  var selectedSite by remember(medicationName, suggestedSite) { mutableStateOf(suggestedSite) }
-  var customInput by remember { mutableStateOf("") }
+  val initialArea = rotationInfo?.selectedArea ?: InjectionArea.ARM
+  val initialCustomArea = rotationInfo?.customAreaName.orEmpty()
+  val initialSide = rotationInfo?.nextRecommendedSide ?: InjectionSide.LEFT
 
-  val chipOptions = remember(rotationInfo) {
-    val combined = linkedSetOf<String>()
-    rotationInfo?.configuredSites?.forEach { combined += it }
-    if (combined.isEmpty()) {
-      InjectionSiteTracker.commonSites.forEach { combined += it }
-    } else {
-      InjectionSiteTracker.commonSites.forEach { site ->
-        if (combined.none { it.equals(site, ignoreCase = true) }) {
-          combined += site
-        }
-      }
-    }
-    combined.toList()
+  var selectedArea by remember(medicationName, initialArea) { mutableStateOf(initialArea) }
+  var customAreaName by remember(medicationName, initialCustomArea) { mutableStateOf(initialCustomArea) }
+  var selectedSide by remember(medicationName, initialSide) { mutableStateOf(initialSide) }
+  var isAreaExpanded by remember(medicationName, rotationInfo?.hasExplicitArea) {
+    mutableStateOf(rotationInfo?.hasExplicitArea != true)
   }
 
-  val resolvedSite = customInput.trim().ifEmpty { selectedSite.trim() }.takeIf { it.isNotEmpty() }
+  val resolvedSite = InjectionSiteTracker.formatSite(
+    area = selectedArea,
+    customAreaName = customAreaName,
+    side = selectedSide,
+  ).takeIf { it.isNotBlank() }
 
   AlertDialog(
     onDismissRequest = onDismiss,
@@ -84,95 +78,137 @@ fun InjectionSitePickerDialog(
       }
     },
     text = {
-      Column(
-        modifier = Modifier
-          .fillMaxWidth()
-          .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-      ) {
-        if (rotationInfo != null && (!rotationInfo.lastSite.isNullOrBlank() || !rotationInfo.nextRecommendedSite.isNullOrBlank())) {
-          Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
-            modifier = Modifier.fillMaxWidth(),
-          ) {
-            Column(
-              modifier = Modifier.padding(12.dp),
-              verticalArrangement = Arrangement.spacedBy(3.dp),
-            ) {
-              if (!rotationInfo.lastSite.isNullOrBlank()) {
-                val whenPart = rotationInfo.lastInjectedElapsedLabel?.let { " ($it)" } ?: ""
-                Text(
-                  text = "Last injected: ${rotationInfo.lastSite}$whenPart",
-                  style = MaterialTheme.typography.bodyMedium,
-                  color = MaterialTheme.colorScheme.onPrimaryContainer,
-                )
-              }
-              if (!rotationInfo.nextRecommendedSite.isNullOrBlank()) {
-                Text(
-                  text = if (rotationInfo.rotateSites) {
-                    "Suggested next: ${rotationInfo.nextRecommendedSite}"
-                  } else {
-                    "Saved site: ${rotationInfo.nextRecommendedSite}"
-                  },
-                  style = MaterialTheme.typography.labelLarge,
-                  color = MaterialTheme.colorScheme.primary,
-                )
-              }
-            }
+      InjectionSitePickerBody(
+        rotationInfo = rotationInfo,
+        selectedArea = selectedArea,
+        customAreaName = customAreaName,
+        selectedSide = selectedSide,
+        isAreaExpanded = isAreaExpanded,
+        onToggleAreaExpanded = { isAreaExpanded = !isAreaExpanded },
+        onSelectArea = { newArea ->
+          selectedArea = newArea
+          if (newArea != InjectionArea.OTHER && selectedSide == InjectionSide.NONE) {
+            selectedSide = InjectionSide.LEFT
           }
-        }
-
-        Text(
-          text = "Where did you inject this dose?",
-          style = MaterialTheme.typography.labelLarge,
-        )
-
-        FlowRow(
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
-          verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-          chipOptions.forEach { site ->
-            val isSelected = customInput.isBlank() && selectedSite.equals(site, ignoreCase = true)
-            FilterChip(
-              selected = isSelected,
-              onClick = {
-                selectedSite = site
-                customInput = ""
-              },
-              leadingIcon = if (isSelected) {
-                { Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
-              } else null,
-              label = { Text(site) },
-            )
-          }
-        }
-
-        OutlinedTextField(
-          value = customInput,
-          onValueChange = { customInput = it },
-          label = { Text("Or enter another area") },
-          placeholder = { Text("e.g., Upper left abdomen") },
-          singleLine = true,
-          modifier = Modifier.fillMaxWidth(),
-        )
-      }
+        },
+        onCustomAreaNameChange = { customAreaName = it },
+        onSelectSide = { selectedSide = it },
+      )
     },
     confirmButton = {
       Button(
         onClick = { onConfirm(resolvedSite) },
+        enabled = selectedArea != InjectionArea.OTHER || customAreaName.trim().isNotEmpty(),
       ) {
-        Text(
-          if (resolvedSite != null) "Log · $resolvedSite" else "Log Dose"
-        )
+        Text(if (resolvedSite != null) "Take · $resolvedSite" else "Take Dose")
       }
     },
     dismissButton = {
-      Row {
-        TextButton(onClick = onDismiss) {
-          Text("Cancel")
-        }
+      TextButton(onClick = onDismiss) {
+        Text("Cancel")
       }
     },
   )
+}
+
+@Composable
+internal fun InjectionSitePickerBody(
+  rotationInfo: InjectionRotationInfo?,
+  selectedArea: InjectionArea,
+  customAreaName: String,
+  selectedSide: InjectionSide,
+  isAreaExpanded: Boolean,
+  onToggleAreaExpanded: () -> Unit,
+  onSelectArea: (InjectionArea) -> Unit,
+  onCustomAreaNameChange: (String) -> Unit,
+  onSelectSide: (InjectionSide) -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  Column(
+    modifier = modifier
+      .fillMaxWidth()
+      .verticalScroll(rememberScrollState()),
+    verticalArrangement = Arrangement.spacedBy(12.dp),
+  ) {
+    LastAppliedSiteCallout(
+      lastSite = rotationInfo?.lastSite,
+      elapsedLabel = rotationInfo?.lastInjectedElapsedLabel,
+      clockLabel = rotationInfo?.lastInjectedClockLabel,
+    )
+
+    AreaAndSidePicker(
+      selectedArea = selectedArea,
+      customAreaName = customAreaName,
+      selectedSide = selectedSide,
+      isAreaPickerExpanded = isAreaExpanded,
+      rotationInfo = rotationInfo,
+      onToggleAreaPickerExpanded = onToggleAreaExpanded,
+      onSelectArea = onSelectArea,
+      onCustomAreaNameChange = onCustomAreaNameChange,
+      onSelectSide = onSelectSide,
+    )
+  }
+}
+
+@Preview(showBackground = true, name = "Confirm Injection Site Dialog")
+@Composable
+fun InjectionSitePickerDialogPreview() {
+  val sampleRotation = InjectionRotationInfo(
+    configuredSites = listOf("Left Stomach", "Right Stomach"),
+    rotateSites = true,
+    selectedArea = InjectionArea.STOMACH,
+    hasExplicitArea = true,
+    lastSite = "Left Stomach",
+    lastParsedSite = ParsedInjectionSite(InjectionArea.STOMACH, side = InjectionSide.LEFT),
+    lastInjectedAtMillis = 1764032400000L,
+    lastInjectedElapsedLabel = "7d ago",
+    lastInjectedClockLabel = "Dec 9, 7:00 PM",
+    nextRecommendedSite = "Right Stomach",
+  )
+
+  MedNoticeTheme {
+    Surface(
+      shape = RoundedCornerShape(28.dp),
+      color = MaterialTheme.colorScheme.surfaceContainerHigh,
+      modifier = Modifier.padding(16.dp),
+    ) {
+      Column(
+        modifier = Modifier.padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+      ) {
+        Icon(
+          imageVector = Icons.Rounded.Vaccines,
+          contentDescription = null,
+          tint = MaterialTheme.colorScheme.primary,
+        )
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+          Text("Confirm Injection Site", style = MaterialTheme.typography.headlineSmall)
+          Text(
+            text = "Weekly B12 · 1 mL",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+        InjectionSitePickerBody(
+          rotationInfo = sampleRotation,
+          selectedArea = InjectionArea.STOMACH,
+          customAreaName = "",
+          selectedSide = InjectionSide.RIGHT,
+          isAreaExpanded = false,
+          onToggleAreaExpanded = {},
+          onSelectArea = {},
+          onCustomAreaNameChange = {},
+          onSelectSide = {},
+        )
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.End,
+        ) {
+          TextButton(onClick = {}) { Text("Cancel") }
+          Button(onClick = {}) { Text("Take · Right Stomach") }
+        }
+      }
+    }
+  }
 }

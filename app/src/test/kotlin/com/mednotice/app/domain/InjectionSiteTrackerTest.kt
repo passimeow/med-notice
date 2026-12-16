@@ -7,6 +7,7 @@ import com.mednotice.app.data.model.MedicationForm
 import com.mednotice.app.data.model.MedicationType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -25,6 +26,38 @@ class InjectionSiteTrackerTest {
   }
 
   @Test
+  fun parseAndFormatAreasSupportArmLegStomachAndCustomOther() {
+    assertEquals(ParsedInjectionSite(InjectionArea.ARM, side = InjectionSide.LEFT), InjectionSiteTracker.parseSite("Left Arm"))
+    assertEquals(ParsedInjectionSite(InjectionArea.LEG, side = InjectionSide.RIGHT), InjectionSiteTracker.parseSite("Right Leg"))
+    assertEquals(ParsedInjectionSite(InjectionArea.LEG, side = InjectionSide.LEFT), InjectionSiteTracker.parseSite("Left Thigh"))
+    assertEquals(ParsedInjectionSite(InjectionArea.STOMACH, side = InjectionSide.LEFT), InjectionSiteTracker.parseSite("Left Stomach"))
+    assertEquals(ParsedInjectionSite(InjectionArea.STOMACH, side = InjectionSide.RIGHT), InjectionSiteTracker.parseSite("Right Abdomen"))
+    assertEquals(ParsedInjectionSite(InjectionArea.OTHER, "Hip", InjectionSide.LEFT), InjectionSiteTracker.parseSite("Left Hip"))
+    assertEquals(ParsedInjectionSite(InjectionArea.OTHER, "Lower Back", InjectionSide.NONE), InjectionSiteTracker.parseSite("Lower Back"))
+
+    assertEquals("Left Stomach", InjectionSiteTracker.formatSite(InjectionArea.STOMACH, side = InjectionSide.LEFT))
+    assertEquals("Right Leg", InjectionSiteTracker.formatSite(InjectionArea.LEG, side = InjectionSide.RIGHT))
+    assertEquals("Left Hip", InjectionSiteTracker.formatSite(InjectionArea.OTHER, "Hip", InjectionSide.LEFT))
+    assertEquals("Lower Back", InjectionSiteTracker.formatSite(InjectionArea.OTHER, "Lower Back", InjectionSide.NONE))
+  }
+
+  @Test
+  fun buildSitesForAreaStaysOnSelectedAreaAndAlternatesSides() {
+    assertEquals(
+      listOf("Left Stomach", "Right Stomach"),
+      InjectionSiteTracker.buildSitesForArea(InjectionArea.STOMACH, rotateSides = true, preferredSide = InjectionSide.LEFT),
+    )
+    assertEquals(
+      listOf("Right Leg", "Left Leg"),
+      InjectionSiteTracker.buildSitesForArea(InjectionArea.LEG, rotateSides = true, preferredSide = InjectionSide.RIGHT),
+    )
+    assertEquals(
+      listOf("Hip"),
+      InjectionSiteTracker.buildSitesForArea(InjectionArea.OTHER, "Hip", rotateSides = false, preferredSide = InjectionSide.NONE),
+    )
+  }
+
+  @Test
   fun rotationAlternatesWeeklyArmsAndWrapsAround() {
     val now = ZonedDateTime.of(2026, 12, 4, 19, 0, 0, 0, zone)
     val injectable = MedicationEntity(
@@ -37,13 +70,13 @@ class InjectionSiteTrackerTest {
       rotateInjectionSites = true,
     )
 
-    // No prior doses -> recommends first site
     val firstInfo = InjectionSiteTracker.computeRotationInfo(injectable, emptyList(), now.toInstant().toEpochMilli(), zone)!!
     assertNull(firstInfo.lastSite)
+    assertEquals(InjectionArea.ARM, firstInfo.selectedArea)
+    assertTrue(firstInfo.hasExplicitArea)
     assertEquals("Left Arm", firstInfo.nextRecommendedSite)
-    assertEquals("Suggested first site: Left Arm", firstInfo.reminderSummaryText())
+    assertEquals(InjectionSide.LEFT, firstInfo.nextRecommendedSide)
 
-    // After Left Arm -> recommends Right Arm
     val week1Log = DoseLogEntity(
       id = 1L,
       medicationId = 10L,
@@ -56,9 +89,9 @@ class InjectionSiteTrackerTest {
     val secondInfo = InjectionSiteTracker.computeRotationInfo(injectable, listOf(week1Log), now.toInstant().toEpochMilli(), zone)!!
     assertEquals("Left Arm", secondInfo.lastSite)
     assertEquals("Right Arm", secondInfo.nextRecommendedSite)
+    assertEquals(InjectionSide.RIGHT, secondInfo.nextRecommendedSide)
     assertEquals("Last: Left Arm · Next: Right Arm", secondInfo.reminderSummaryText())
 
-    // After Right Arm -> wraps back to Left Arm
     val week2Log = week1Log.copy(
       id = 2L,
       takenAtMillis = now.minusHours(1).toInstant().toEpochMilli(),
@@ -67,6 +100,32 @@ class InjectionSiteTrackerTest {
     val thirdInfo = InjectionSiteTracker.computeRotationInfo(injectable, listOf(week1Log, week2Log), now.toInstant().toEpochMilli(), zone)!!
     assertEquals("Right Arm", thirdInfo.lastSite)
     assertEquals("Left Arm", thirdInfo.nextRecommendedSite)
+  }
+
+  @Test
+  fun stomachAreaHandlesLegacyAbdomenLogAliasCleanly() {
+    val now = ZonedDateTime.of(2026, 12, 16, 11, 0, 0, 0, zone)
+    val injectable = MedicationEntity(
+      id = 15L,
+      name = "Weekly Shot",
+      dosage = "0.5 mL",
+      form = MedicationForm.INJECTION,
+      injectionSitesCsv = "Left Stomach|Right Stomach",
+      rotateInjectionSites = true,
+    )
+    val legacyLog = DoseLogEntity(
+      id = 1L,
+      medicationId = 15L,
+      medicationName = "Weekly Shot",
+      dosage = "0.5 mL",
+      status = DoseStatus.TAKEN,
+      takenAtMillis = now.minusDays(7).toInstant().toEpochMilli(),
+      injectionSite = "Left Abdomen",
+    )
+    val info = InjectionSiteTracker.computeRotationInfo(injectable, listOf(legacyLog), now.toInstant().toEpochMilli(), zone)!!
+    assertEquals(InjectionArea.STOMACH, info.selectedArea)
+    assertEquals("Left Abdomen", info.lastSite)
+    assertEquals("Right Stomach", info.nextRecommendedSite)
   }
 
   @Test
@@ -87,7 +146,7 @@ class InjectionSiteTrackerTest {
       name = "Daily Shot",
       dosage = "0.5 mL",
       form = MedicationForm.INJECTION,
-      injectionSitesCsv = "Left Abdomen",
+      injectionSitesCsv = "Left Stomach",
       rotateInjectionSites = false,
     )
     val log = DoseLogEntity(
@@ -97,12 +156,12 @@ class InjectionSiteTrackerTest {
       dosage = "0.5 mL",
       status = DoseStatus.TAKEN,
       takenAtMillis = nowMillis - 86_400_000L,
-      injectionSite = "Left Abdomen",
+      injectionSite = "Left Stomach",
     )
     val info = InjectionSiteTracker.computeRotationInfo(fixedInjectable, listOf(log), nowMillis, zone)!!
-    assertEquals("Left Abdomen", info.lastSite)
-    assertEquals("Left Abdomen", info.nextRecommendedSite)
-    assertEquals("Last injection: Left Abdomen", info.reminderSummaryText())
+    assertEquals("Left Stomach", info.lastSite)
+    assertEquals("Left Stomach", info.nextRecommendedSite)
+    assertEquals("Last injection: Left Stomach", info.reminderSummaryText())
 
     val tablet = fixedInjectable.copy(form = MedicationForm.TABLET)
     assertNull(InjectionSiteTracker.computeRotationInfo(tablet, listOf(log), nowMillis, zone))

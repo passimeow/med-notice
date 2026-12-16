@@ -9,8 +9,10 @@ import com.mednotice.app.data.local.MedicationWithSchedules
 import com.mednotice.app.data.local.ScheduleEntity
 import com.mednotice.app.data.model.DoseSource
 import com.mednotice.app.data.model.DoseStatus
+import com.mednotice.app.data.model.MedicationForm
 import com.mednotice.app.data.model.MedicationType
 import com.mednotice.app.domain.InjectionRotationInfo
+import com.mednotice.app.domain.InjectionSide
 import com.mednotice.app.domain.InjectionSiteTracker
 import com.mednotice.app.domain.ScheduleCalculator
 import com.mednotice.app.notifications.ReminderScheduler
@@ -154,6 +156,9 @@ class MedNoticeRepository(
       )
     }
     reminderScheduler.cancelAllFollowUps(scheduleId)
+    if (status == DoseStatus.TAKEN && !cleanSite.isNullOrBlank()) {
+      persistSelectedInjectionAreaIfChanged(medicationId, cleanSite)
+    }
     return logId
   }
 
@@ -167,19 +172,67 @@ class MedNoticeRepository(
     takenAtMillis: Long = System.currentTimeMillis(),
     notes: String = "",
     injectionSite: String? = null,
-  ): Long = dao.insertDoseLog(
-    DoseLogEntity(
-      medicationId = medication.id,
-      scheduleId = null,
-      medicationName = medication.name,
-      dosage = dosageOverride?.takeIf { it.isNotBlank() } ?: medication.dosage,
-      status = DoseStatus.TAKEN,
-      logSource = DoseSource.AS_NEEDED,
-      takenAtMillis = takenAtMillis,
-      notes = notes.trim(),
-      injectionSite = injectionSite?.trim()?.takeIf { it.isNotEmpty() },
+  ): Long {
+    val cleanSite = injectionSite?.trim()?.takeIf { it.isNotEmpty() }
+    val logId = dao.insertDoseLog(
+      DoseLogEntity(
+        medicationId = medication.id,
+        scheduleId = null,
+        medicationName = medication.name,
+        dosage = dosageOverride?.takeIf { it.isNotBlank() } ?: medication.dosage,
+        status = DoseStatus.TAKEN,
+        logSource = DoseSource.AS_NEEDED,
+        takenAtMillis = takenAtMillis,
+        notes = notes.trim(),
+        injectionSite = cleanSite,
+      )
     )
-  )
+    if (!cleanSite.isNullOrBlank() && medication.form == MedicationForm.INJECTION) {
+      persistSelectedInjectionAreaIfChanged(medication.id, cleanSite)
+    }
+    return logId
+  }
+
+  private suspend fun persistSelectedInjectionAreaIfChanged(medicationId: Long, loggedSite: String) {
+    val med = dao.getMedicationById(medicationId) ?: return
+    if (med.form != MedicationForm.INJECTION) return
+
+    val loggedParsed = InjectionSiteTracker.parseSite(loggedSite)
+    val existingSites = InjectionSiteTracker.decodeSites(med.injectionSitesCsv)
+    val existingParsed = existingSites.map { InjectionSiteTracker.parseSite(it) }
+
+    // Keep multi-area custom rotations intact if the logged site is already one of their configured sites
+    if (existingSites.any { it.equals(loggedSite, ignoreCase = true) }) return
+
+    val sameSingleArea = existingParsed.isNotEmpty() &&
+      existingParsed.all { InjectionSiteTracker.isSameArea(it, loggedParsed.area, loggedParsed.customAreaName) }
+    if (sameSingleArea && existingSites.isNotEmpty()) return
+
+    val shouldRotate = if (existingSites.isEmpty()) {
+      loggedParsed.side != InjectionSide.NONE
+    } else {
+      med.rotateInjectionSites && loggedParsed.side != InjectionSide.NONE
+    }
+    val preferredSide = if (shouldRotate) {
+      InjectionSide.LEFT
+    } else {
+      loggedParsed.side
+    }
+    val newSites = InjectionSiteTracker.buildSitesForArea(
+      area = loggedParsed.area,
+      customAreaName = loggedParsed.customAreaName,
+      rotateSides = shouldRotate,
+      preferredSide = preferredSide,
+    )
+    if (newSites.isNotEmpty()) {
+      dao.updateMedication(
+        med.copy(
+          injectionSitesCsv = InjectionSiteTracker.encodeSites(newSites),
+          rotateInjectionSites = shouldRotate && newSites.size > 1,
+        )
+      )
+    }
+  }
 
   suspend fun logAdHocManualDose(
     medicationName: String,

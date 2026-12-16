@@ -68,7 +68,7 @@ class HistoryExporterTest {
       now = now,
       zoneId = zone,
     )
-    assertTrue(summary.contains("Rotates: Left Arm → Right Arm"))
+    assertTrue(summary.contains("Arm (Left ↔ Right)"))
     assertTrue(summary.contains("Last: Left Arm · Next: Right Arm"))
     assertTrue(summary.contains("[Site: Left Arm]"))
   }

@@ -4,8 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,10 +12,11 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Medication
 import androidx.compose.material.icons.rounded.SkipNext
@@ -26,7 +25,6 @@ import androidx.compose.material.icons.rounded.Vaccines
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -44,8 +42,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.mednotice.app.domain.InjectionArea
 import com.mednotice.app.domain.InjectionRotationInfo
+import com.mednotice.app.domain.InjectionSide
 import com.mednotice.app.domain.InjectionSiteTracker
+import com.mednotice.app.domain.ParsedInjectionSite
 import com.mednotice.app.ui.theme.MedNoticeTheme
 
 data class PendingReminderPrompt(
@@ -85,7 +86,6 @@ fun ReminderActionSheet(
   }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ReminderActionSheetContent(
   prompt: PendingReminderPrompt,
@@ -99,23 +99,32 @@ internal fun ReminderActionSheetContent(
     !prompt.injectionGuidance.isNullOrBlank() ||
     !prompt.suggestedInjectionSite.isNullOrBlank()
 
-  val initialSite = rotationInfo?.nextRecommendedSite
-    ?: prompt.suggestedInjectionSite.orEmpty()
-  var selectedSite by remember(prompt.triggerToken, initialSite) { mutableStateOf(initialSite) }
+  val fallbackParsed = remember(prompt.suggestedInjectionSite) {
+    prompt.suggestedInjectionSite?.takeIf { it.isNotBlank() }?.let { InjectionSiteTracker.parseSite(it) }
+  }
+  val initialArea = rotationInfo?.selectedArea ?: fallbackParsed?.area ?: InjectionArea.ARM
+  val initialCustom = rotationInfo?.customAreaName ?: fallbackParsed?.customAreaName.orEmpty()
+  val initialSide = rotationInfo?.nextRecommendedSide
+    ?: fallbackParsed?.side?.takeUnless { it == InjectionSide.NONE && initialArea != InjectionArea.OTHER }
+    ?: InjectionSide.LEFT
 
-  val siteChips = remember(rotationInfo, prompt.suggestedInjectionSite) {
-    val combined = linkedSetOf<String>()
-    rotationInfo?.configuredSites?.forEach { combined += it }
-    prompt.suggestedInjectionSite?.takeIf { it.isNotBlank() }?.let { combined += it }
-    if (combined.isEmpty() && isInjectable) {
-      InjectionSiteTracker.commonSites.take(4).forEach { combined += it }
-    }
-    combined.toList()
+  var selectedArea by remember(prompt.triggerToken, initialArea) { mutableStateOf(initialArea) }
+  var customAreaName by remember(prompt.triggerToken, initialCustom) { mutableStateOf(initialCustom) }
+  var selectedSide by remember(prompt.triggerToken, initialSide) { mutableStateOf(initialSide) }
+  var isAreaExpanded by remember(prompt.triggerToken, rotationInfo?.hasExplicitArea) {
+    mutableStateOf(rotationInfo?.hasExplicitArea == false && fallbackParsed == null)
+  }
+
+  val resolvedSite = if (isInjectable) {
+    InjectionSiteTracker.formatSite(selectedArea, customAreaName, selectedSide).takeIf { it.isNotBlank() }
+  } else {
+    null
   }
 
   Column(
     modifier = modifier
       .fillMaxWidth()
+      .verticalScroll(rememberScrollState())
       .padding(horizontal = 20.dp)
       .navigationBarsPadding()
       .padding(bottom = 24.dp),
@@ -160,63 +169,35 @@ internal fun ReminderActionSheetContent(
     }
 
     if (isInjectable) {
-      val guidance = rotationInfo?.reminderSummaryText() ?: prompt.injectionGuidance
-      Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
-        modifier = Modifier.fillMaxWidth(),
-      ) {
-        Column(
-          modifier = Modifier.padding(12.dp),
-          verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-          if (!guidance.isNullOrBlank()) {
-            Row(
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-              Icon(
-                imageVector = Icons.Rounded.Vaccines,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(16.dp),
-              )
-              Text(
-                text = guidance,
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
-              )
-            }
+      LastAppliedSiteCallout(
+        lastSite = rotationInfo?.lastSite,
+        elapsedLabel = rotationInfo?.lastInjectedElapsedLabel,
+        clockLabel = rotationInfo?.lastInjectedClockLabel,
+      )
+
+      AreaAndSidePicker(
+        selectedArea = selectedArea,
+        customAreaName = customAreaName,
+        selectedSide = selectedSide,
+        isAreaPickerExpanded = isAreaExpanded,
+        rotationInfo = rotationInfo,
+        onToggleAreaPickerExpanded = { isAreaExpanded = !isAreaExpanded },
+        onSelectArea = { newArea ->
+          selectedArea = newArea
+          if (newArea != InjectionArea.OTHER && selectedSide == InjectionSide.NONE) {
+            selectedSide = InjectionSide.LEFT
           }
-          if (siteChips.isNotEmpty()) {
-            FlowRow(
-              horizontalArrangement = Arrangement.spacedBy(6.dp),
-              verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-              siteChips.forEach { site ->
-                val isSelected = selectedSite.equals(site, ignoreCase = true)
-                FilterChip(
-                  selected = isSelected,
-                  onClick = { selectedSite = site },
-                  leadingIcon = if (isSelected) {
-                    { Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(15.dp)) }
-                  } else null,
-                  label = { Text(site) },
-                )
-              }
-            }
-          }
-        }
-      }
+        },
+        onCustomAreaNameChange = { customAreaName = it },
+        onSelectSide = { selectedSide = it },
+      )
     }
 
     // Exact 3 ordered options: 1. Take, 2. Snooze 1 hr, 3. Skip
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
       Button(
-        onClick = {
-          val resolvedSite = if (isInjectable) selectedSite.trim().takeIf { it.isNotEmpty() } else null
-          onTake(resolvedSite)
-        },
+        onClick = { onTake(resolvedSite) },
+        enabled = !isInjectable || selectedArea != InjectionArea.OTHER || customAreaName.trim().isNotEmpty(),
         modifier = Modifier
           .fillMaxWidth()
           .height(52.dp),
@@ -225,7 +206,7 @@ internal fun ReminderActionSheetContent(
         Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(20.dp))
         Spacer(modifier = Modifier.width(8.dp))
         Text(
-          text = if (isInjectable && selectedSite.isNotBlank()) "Take · $selectedSite" else "Take",
+          text = if (resolvedSite != null) "Take · $resolvedSite" else "Take",
           style = MaterialTheme.typography.labelLarge,
         )
       }
@@ -274,16 +255,20 @@ fun ReminderActionSheetPreview() {
           medicationName = "Weekly B12",
           dosage = "1 mL",
           scheduledTimeText = "7:00 PM",
-          injectionGuidance = "Last: Left Arm · Next: Right Arm",
-          suggestedInjectionSite = "Right Arm",
+          injectionGuidance = "Last: Left Stomach · Next: Right Stomach",
+          suggestedInjectionSite = "Right Stomach",
         ),
         rotationInfo = InjectionRotationInfo(
-          configuredSites = listOf("Left Arm", "Right Arm"),
+          configuredSites = listOf("Left Stomach", "Right Stomach"),
           rotateSites = true,
-          lastSite = "Left Arm",
+          selectedArea = InjectionArea.STOMACH,
+          hasExplicitArea = true,
+          lastSite = "Left Stomach",
+          lastParsedSite = ParsedInjectionSite(InjectionArea.STOMACH, side = InjectionSide.LEFT),
           lastInjectedAtMillis = 1764032400000L,
           lastInjectedElapsedLabel = "7d ago",
-          nextRecommendedSite = "Right Arm",
+          lastInjectedClockLabel = "Dec 9, 7:00 PM",
+          nextRecommendedSite = "Right Stomach",
         ),
         onTake = {},
         onSnooze1Hour = {},

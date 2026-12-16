@@ -68,8 +68,11 @@ import com.mednotice.app.data.model.DoseStatus
 import com.mednotice.app.data.model.MedicationForm
 import com.mednotice.app.data.model.MedicationType
 import com.mednotice.app.domain.AsNeededDoseStatus
+import com.mednotice.app.domain.InjectionArea
 import com.mednotice.app.domain.InjectionRotationInfo
+import com.mednotice.app.domain.InjectionSide
 import com.mednotice.app.domain.InjectionSiteTracker
+import com.mednotice.app.domain.ParsedInjectionSite
 import com.mednotice.app.domain.ScheduleCalculator
 import com.mednotice.app.domain.ScheduledDoseState
 import com.mednotice.app.domain.TodayScheduledDose
@@ -977,48 +980,145 @@ private fun InjectionSiteBannerStrip(
   val nextSite = rotation?.nextRecommendedSite?.takeIf { it.isNotBlank() }
   if (!hasLogged && lastSite == null && nextSite == null) return
 
-  Surface(
-    shape = RoundedCornerShape(12.dp),
-    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
-    modifier = Modifier.fillMaxWidth(),
-  ) {
-    Row(
-      modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(8.dp),
+  if (hasLogged) {
+    Surface(
+      shape = RoundedCornerShape(14.dp),
+      color = MedNoticeColors.extended.successContainer,
+      border = BorderStroke(1.dp, MedNoticeColors.extended.success.copy(alpha = 0.35f)),
+      modifier = Modifier.fillMaxWidth(),
     ) {
-      Icon(
-        imageVector = Icons.Rounded.Vaccines,
-        contentDescription = null,
-        tint = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.size(16.dp),
-      )
-
-      if (hasLogged) {
-        Text(
-          text = "Injected: $loggedSite",
-          style = MaterialTheme.typography.labelLarge,
-          color = MaterialTheme.colorScheme.onPrimaryContainer,
-          modifier = Modifier.weight(1f),
+      Row(
+        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        Icon(
+          imageVector = Icons.Rounded.Vaccines,
+          contentDescription = null,
+          tint = MedNoticeColors.extended.onSuccessContainer,
+          modifier = Modifier.size(18.dp),
         )
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+          Text(
+            text = "APPLIED TODAY",
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+            color = MedNoticeColors.extended.onSuccessContainer.copy(alpha = 0.8f),
+          )
+          Text(
+            text = loggedSite,
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+            color = MedNoticeColors.extended.onSuccessContainer,
+          )
+        }
+      }
+    }
+    return
+  }
+
+  Row(
+    modifier = Modifier.fillMaxWidth(),
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+  ) {
+    // High-visibility LAST APPLIED panel
+    Surface(
+      shape = RoundedCornerShape(14.dp),
+      color = if (lastSite != null) {
+        MedNoticeColors.extended.warningContainer
       } else {
+        MaterialTheme.colorScheme.surfaceContainerHigh
+      },
+      border = BorderStroke(
+        width = 1.dp,
+        color = if (lastSite != null) {
+          MedNoticeColors.extended.warning.copy(alpha = 0.4f)
+        } else {
+          MaterialTheme.colorScheme.outlineVariant
+        },
+      ),
+      modifier = Modifier.weight(1f),
+    ) {
+      Column(
+        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+      ) {
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+          Icon(
+            imageVector = Icons.Rounded.Vaccines,
+            contentDescription = null,
+            tint = if (lastSite != null) {
+              MedNoticeColors.extended.onWarningContainer
+            } else {
+              MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            modifier = Modifier.size(14.dp),
+          )
+          Text(
+            text = "LAST APPLIED",
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+            color = if (lastSite != null) {
+              MedNoticeColors.extended.onWarningContainer.copy(alpha = 0.85f)
+            } else {
+              MaterialTheme.colorScheme.onSurfaceVariant
+            },
+          )
+        }
         Text(
-          text = when {
-            lastSite != null -> "Last: $lastSite"
-            rotation?.rotateSites == true -> "First injection in rotation"
-            else -> "Injection area"
+          text = lastSite ?: "Not yet logged",
+          style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+          color = if (lastSite != null) {
+            MedNoticeColors.extended.onWarningContainer
+          } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
           },
-          style = MaterialTheme.typography.bodyMedium,
-          color = MaterialTheme.colorScheme.onPrimaryContainer,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
-          modifier = Modifier.weight(1f),
         )
-        if (nextSite != null) {
-          StatusPill(
-            text = if (rotation.rotateSites) "Next: $nextSite" else nextSite,
-            containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary,
+        val elapsed = rotation?.lastInjectedElapsedLabel
+        if (!elapsed.isNullOrBlank()) {
+          Text(
+            text = elapsed,
+            style = MaterialTheme.typography.labelSmall,
+            color = MedNoticeColors.extended.onWarningContainer.copy(alpha = 0.8f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+        }
+      }
+    }
+
+    // Suggested NEXT SIDE / Saved Area panel
+    if (nextSite != null) {
+      Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.primaryContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
+        modifier = Modifier.weight(1f),
+      ) {
+        Column(
+          modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+          verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+          Text(
+            text = if (rotation.rotateSites) "NEXT SIDE" else "SAVED AREA",
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
+          )
+          Text(
+            text = nextSite,
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+            color = MaterialTheme.colorScheme.onPrimaryContainer,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+          Text(
+            text = if (rotation.rotateSites) "Alternating" else rotation.activeAreaDisplayName,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
           )
         }
       }
@@ -1072,9 +1172,9 @@ fun TodayScreenPopulatedPreview() {
     dosage = "1 mL",
     form = MedicationForm.INJECTION,
     type = MedicationType.SCHEDULED,
-    instructions = "Rotate arms weekly",
+    instructions = "Alternate sides weekly",
     colorTag = 4,
-    injectionSitesCsv = InjectionSiteTracker.encodeSites(listOf("Left Arm", "Right Arm")),
+    injectionSitesCsv = InjectionSiteTracker.encodeSites(listOf("Left Stomach", "Right Stomach")),
     rotateInjectionSites = true,
   )
   val advil = MedicationEntity(
@@ -1155,12 +1255,16 @@ fun TodayScreenPopulatedPreview() {
         state = ScheduledDoseState.DUE,
         loggedDose = null,
         injectionRotation = InjectionRotationInfo(
-          configuredSites = listOf("Left Arm", "Right Arm"),
+          configuredSites = listOf("Left Stomach", "Right Stomach"),
           rotateSites = true,
-          lastSite = "Left Arm",
+          selectedArea = InjectionArea.STOMACH,
+          hasExplicitArea = true,
+          lastSite = "Left Stomach",
+          lastParsedSite = ParsedInjectionSite(InjectionArea.STOMACH, side = InjectionSide.LEFT),
           lastInjectedAtMillis = 1764032400000L,
           lastInjectedElapsedLabel = "7d ago",
-          nextRecommendedSite = "Right Arm",
+          lastInjectedClockLabel = "Nov 24, 7:00 PM",
+          nextRecommendedSite = "Right Stomach",
         ),
       ),
       TodayScheduledDose(
