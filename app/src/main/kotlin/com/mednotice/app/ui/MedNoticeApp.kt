@@ -412,6 +412,10 @@ fun MedNoticeApp(
         BottomTab.HISTORY -> {
           HistoryScreen(
             uiState = historyState,
+            onViewModeChange = historyViewModel::setViewMode,
+            onSelectDate = historyViewModel::selectDate,
+            onStepMonth = historyViewModel::stepMonth,
+            onJumpToToday = historyViewModel::jumpToToday,
             onSearchQueryChange = historyViewModel::setSearchQuery,
             onSelectMedicationFilter = historyViewModel::selectMedicationFilter,
             onDeleteLog = { log ->

@@ -7,18 +7,28 @@ import com.mednotice.app.data.local.DoseLogEntity
 import com.mednotice.app.data.local.MedicationWithSchedules
 import com.mednotice.app.data.model.DoseStatus
 import com.mednotice.app.data.repository.MedNoticeRepository
+import com.mednotice.app.domain.CalendarMonthCell
+import com.mednotice.app.domain.CalendarMonthStats
 import com.mednotice.app.domain.DoseIntervalCalculator
+import com.mednotice.app.domain.HistoryCalendarCalculator
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+
+enum class HistoryViewMode {
+  CALENDAR,
+  LIST,
+}
 
 data class LastTakenSummary(
   val medicationName: String,
@@ -37,32 +47,54 @@ data class DayLogGroup(
 
 data class HistoryUiState(
   val isLoading: Boolean = true,
+  val viewMode: HistoryViewMode = HistoryViewMode.CALENDAR,
   val searchQuery: String = "",
   val selectedMedicationFilter: String? = null,
   val medicationFilterOptions: List<String> = emptyList(),
   val lastTakenSummaries: List<LastTakenSummary> = emptyList(),
+  val displayedMonth: YearMonth = YearMonth.now(),
+  val displayedMonthLabel: String = "",
+  val selectedDate: LocalDate = LocalDate.now(),
+  val selectedDateHeader: String = "",
+  val isTodaySelected: Boolean = true,
+  val isCurrentMonthDisplayed: Boolean = true,
+  val calendarCells: List<CalendarMonthCell> = emptyList(),
+  val monthStats: CalendarMonthStats = CalendarMonthStats(),
+  val selectedDayLogs: List<DoseLogEntity> = emptyList(),
+  val latestMatchingDate: LocalDate? = null,
+  val filteredTotalCount: Int = 0,
+  val totalLoggedDays: Int = 0,
   val dayGroups: List<DayLogGroup> = emptyList(),
   val allMedications: List<MedicationWithSchedules> = emptyList(),
   val allLogs: List<DoseLogEntity> = emptyList(),
+)
+
+private data class HistoryControlsState(
+  val viewMode: HistoryViewMode = HistoryViewMode.CALENDAR,
+  val searchQuery: String = "",
+  val selectedMedicationFilter: String? = null,
+  val displayedMonth: YearMonth = YearMonth.now(),
+  val selectedDate: LocalDate = LocalDate.now(),
 )
 
 class HistoryViewModel(
   private val repository: MedNoticeRepository,
 ) : ViewModel() {
 
-  private val searchQueryFlow = MutableStateFlow("")
-  private val selectedMedFilterFlow = MutableStateFlow<String?>(null)
+  private val controlsFlow = MutableStateFlow(HistoryControlsState())
   private val dayHeaderFormatter = DateTimeFormatter.ofPattern("EEE, MMM d, yyyy", Locale.getDefault())
+  private val shortDayFormatter = DateTimeFormatter.ofPattern("EEE, MMM d", Locale.getDefault())
+  private val monthTitleFormatter = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault())
 
   val uiState: StateFlow<HistoryUiState> = combine(
     repository.observeAllMedicationsWithSchedules(),
     repository.observeAllDoseLogs(),
-    searchQueryFlow,
-    selectedMedFilterFlow,
-  ) { meds, logs, query, medFilter ->
+    controlsFlow,
+  ) { meds, logs, controls ->
     val nowMillis = System.currentTimeMillis()
     val zoneId = ZoneId.systemDefault()
     val today = LocalDate.now(zoneId)
+    val currentMonth = YearMonth.from(today)
 
     val distinctNames = logs.map { it.medicationName }.distinct().sorted()
 
@@ -83,7 +115,8 @@ class HistoryViewModel(
         )
       }
 
-    val trimmedQuery = query.trim().lowercase(Locale.getDefault())
+    val trimmedQuery = controls.searchQuery.trim().lowercase(Locale.getDefault())
+    val medFilter = controls.selectedMedicationFilter
     val filteredLogs = logs.filter { log ->
       val matchesMed = medFilter == null || log.medicationName.equals(medFilter, ignoreCase = true)
       val matchesQuery = trimmedQuery.isEmpty() ||
@@ -94,31 +127,62 @@ class HistoryViewModel(
       matchesMed && matchesQuery
     }
 
-    val grouped = filteredLogs
-      .groupBy { log ->
-        Instant.ofEpochMilli(log.takenAtMillis).atZone(zoneId).toLocalDate()
-      }
-      .entries
+    val logsByDate = filteredLogs.groupBy { log ->
+      Instant.ofEpochMilli(log.takenAtMillis).atZone(zoneId).toLocalDate()
+    }
+
+    val totalLoggedDays = logs
+      .map { Instant.ofEpochMilli(it.takenAtMillis).atZone(zoneId).toLocalDate() }
+      .distinct()
+      .size
+
+    val grouped = logsByDate.entries
       .sortedByDescending { it.key }
       .map { (date, dayLogs) ->
-        val header = when (date) {
-          today -> "Today"
-          today.minusDays(1) -> "Yesterday"
-          else -> date.format(dayHeaderFormatter)
-        }
         DayLogGroup(
           dateKey = date.toString(),
-          dayHeader = header,
+          dayHeader = formatDayHeader(date, today),
           logs = dayLogs.sortedByDescending { it.takenAtMillis },
         )
       }
 
+    val activityByDate = HistoryCalendarCalculator.summarizeByDate(filteredLogs, zoneId)
+    val calendarCells = HistoryCalendarCalculator.buildMonthGrid(
+      month = controls.displayedMonth,
+      selectedDate = controls.selectedDate,
+      today = today,
+      activityByDate = activityByDate,
+    )
+    val monthStats = HistoryCalendarCalculator.computeMonthStats(
+      month = controls.displayedMonth,
+      activityByDate = activityByDate,
+    )
+
+    val selectedDayLogs = logsByDate[controls.selectedDate]
+      ?.sortedByDescending { it.takenAtMillis }
+      .orEmpty()
+
+    val latestMatchingDate = logsByDate.keys.maxOrNull()
+
     HistoryUiState(
       isLoading = false,
-      searchQuery = query,
+      viewMode = controls.viewMode,
+      searchQuery = controls.searchQuery,
       selectedMedicationFilter = medFilter,
       medicationFilterOptions = distinctNames,
       lastTakenSummaries = lastTakenList,
+      displayedMonth = controls.displayedMonth,
+      displayedMonthLabel = controls.displayedMonth.format(monthTitleFormatter),
+      selectedDate = controls.selectedDate,
+      selectedDateHeader = formatSelectedDateHeader(controls.selectedDate, today),
+      isTodaySelected = controls.selectedDate == today,
+      isCurrentMonthDisplayed = controls.displayedMonth == currentMonth,
+      calendarCells = calendarCells,
+      monthStats = monthStats,
+      selectedDayLogs = selectedDayLogs,
+      latestMatchingDate = latestMatchingDate,
+      filteredTotalCount = filteredLogs.size,
+      totalLoggedDays = totalLoggedDays,
       dayGroups = grouped,
       allMedications = meds,
       allLogs = logs,
@@ -129,17 +193,92 @@ class HistoryViewModel(
     initialValue = HistoryUiState(),
   )
 
+  fun setViewMode(mode: HistoryViewMode) {
+    controlsFlow.update { it.copy(viewMode = mode) }
+  }
+
   fun setSearchQuery(query: String) {
-    searchQueryFlow.value = query
+    controlsFlow.update { it.copy(searchQuery = query) }
   }
 
   fun selectMedicationFilter(name: String?) {
-    selectedMedFilterFlow.value = if (selectedMedFilterFlow.value == name) null else name
+    val nextFilter = if (controlsFlow.value.selectedMedicationFilter == name) null else name
+    val targetDate = if (nextFilter != null) {
+      val zoneId = ZoneId.systemDefault()
+      uiState.value.allLogs
+        .filter { it.medicationName.equals(nextFilter, ignoreCase = true) }
+        .maxByOrNull { it.takenAtMillis }
+        ?.let { Instant.ofEpochMilli(it.takenAtMillis).atZone(zoneId).toLocalDate() }
+    } else {
+      null
+    }
+
+    controlsFlow.update { state ->
+      if (targetDate != null && targetDate != state.selectedDate) {
+        state.copy(
+          selectedMedicationFilter = nextFilter,
+          selectedDate = targetDate,
+          displayedMonth = YearMonth.from(targetDate),
+        )
+      } else {
+        state.copy(selectedMedicationFilter = nextFilter)
+      }
+    }
+  }
+
+  fun selectDate(date: LocalDate) {
+    controlsFlow.update {
+      it.copy(
+        selectedDate = date,
+        displayedMonth = YearMonth.from(date),
+      )
+    }
+  }
+
+  fun stepMonth(deltaMonths: Long) {
+    val today = LocalDate.now()
+    controlsFlow.update { state ->
+      val nextMonth = state.displayedMonth.plusMonths(deltaMonths)
+      val nextSelected = if (nextMonth == YearMonth.from(today)) {
+        today
+      } else {
+        nextMonth.atDay(state.selectedDate.dayOfMonth.coerceAtMost(nextMonth.lengthOfMonth()))
+      }
+      state.copy(
+        displayedMonth = nextMonth,
+        selectedDate = nextSelected,
+      )
+    }
+  }
+
+  fun jumpToToday() {
+    val today = LocalDate.now()
+    controlsFlow.update {
+      it.copy(
+        displayedMonth = YearMonth.from(today),
+        selectedDate = today,
+      )
+    }
   }
 
   fun deleteDoseLog(logId: Long) {
     viewModelScope.launch {
       repository.deleteDoseLog(logId)
+    }
+  }
+
+  private fun formatDayHeader(date: LocalDate, today: LocalDate): String = when (date) {
+    today -> "Today"
+    today.minusDays(1) -> "Yesterday"
+    else -> date.format(dayHeaderFormatter)
+  }
+
+  private fun formatSelectedDateHeader(date: LocalDate, today: LocalDate): String {
+    val formatted = date.format(shortDayFormatter)
+    return when (date) {
+      today -> "Today · $formatted"
+      today.minusDays(1) -> "Yesterday · $formatted"
+      else -> date.format(dayHeaderFormatter)
     }
   }
 

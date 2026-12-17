@@ -9,7 +9,7 @@ An offline-first Android medication reminder and as-needed (PRN) dose tracking a
 - **Injectable Area & Side Tracking**: Select an injection area (**Arms**, **Legs**, **Stomach**, or **Other**) once and stay on that area while freely selecting **Left** or **Right** side—with high-contrast **Last Applied** & **Next Side** cards on the Today screen, take dialog, reminder sheet, notifications, and exports.
 - **Quick 1-Tap As-Needed (PRN) Logging**: Track medications like Advil with elapsed time since the last dose, optional minimum dosing intervals (next safe dose countdown + early-dose confirmation), and 24-hour dose counts.
 - **Manual & Backdated Logging**: Log saved medications or ad-hoc one-off doses with quick time presets (`Now`, `15m ago`, `30m ago`, `1h ago`, `2h ago`, or custom time picker) and notes.
-- **History & Doctor Export**: "Last Taken Overview" strip, searchable/filterable chronological dose timeline, and exportable **Doctor Summary** (share/copy text) or **CSV** file via `FileProvider`.
+- **History Calendar & Doctor Export**: Condensed monthly **Calendar View** (with taken, injection, and skipped indicators, 1-tap day inspection, compact Last-Taken filter pills, and a 1-tap toggle to grouped **List View**), expandable search, and exportable **Doctor Summary** (share/copy text) or **CSV** file via `FileProvider`.
 - **GitHub Update Alerts & In-App Installer**: Checks GitHub Releases automatically on launch and once daily in the background (with an Android notification and dismissible Today banner), shows release notes, and downloads & installs new APK releases directly inside the app.
 
 ## Tech Stack
