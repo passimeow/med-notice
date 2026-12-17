@@ -15,6 +15,8 @@ import androidx.core.content.ContextCompat
 import com.mednotice.app.MainActivity
 import com.mednotice.app.R
 import com.mednotice.app.domain.ScheduleCalculator
+import com.mednotice.app.update.AppUpdateInfo
+import com.mednotice.app.update.UpdateCheckReceiver
 import java.time.LocalDate
 
 data class ReminderActionSpec(
@@ -37,6 +39,19 @@ class NotificationHelper(private val context: Context) {
       ).apply {
         description = context.getString(R.string.channel_reminders_description)
         enableVibration(true)
+        lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+      }
+      manager.createNotificationChannel(channel)
+    }
+
+    val updatesChannel = manager.getNotificationChannel(CHANNEL_UPDATES)
+    if (updatesChannel == null) {
+      val channel = NotificationChannel(
+        CHANNEL_UPDATES,
+        context.getString(R.string.channel_updates_name),
+        NotificationManager.IMPORTANCE_DEFAULT,
+      ).apply {
+        description = context.getString(R.string.channel_updates_description)
         lockscreenVisibility = Notification.VISIBILITY_PUBLIC
       }
       manager.createNotificationChannel(channel)
@@ -200,6 +215,61 @@ class NotificationHelper(private val context: Context) {
     }
   }
 
+  fun showAppUpdateAvailable(update: AppUpdateInfo) {
+    ensureChannelsCreated()
+    if (!hasNotificationPermission()) return
+
+    val openUpdateIntent = Intent(context, MainActivity::class.java).apply {
+      flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+      putExtra(UpdateCheckReceiver.EXTRA_OPEN_UPDATE_DIALOG, true)
+    }
+    val openUpdatePendingIntent = PendingIntent.getActivity(
+      context,
+      NOTIFICATION_ID_APP_UPDATE,
+      openUpdateIntent,
+      PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+
+    val title = "Med Notice v${update.versionDisplay} available"
+    val sizePart = update.formattedSize?.let { " ($it)" }.orEmpty()
+    val summary = "Tap to view what's new and install the update$sizePart."
+    val firstNotesLine = update.releaseNotes
+      .lineSequence()
+      .map { it.trim().removePrefix("#").removePrefix("-").removePrefix("*").trim() }
+      .firstOrNull { it.isNotBlank() }
+    val expanded = if (!firstNotesLine.isNullOrBlank()) {
+      "$summary\n$firstNotesLine"
+    } else {
+      summary
+    }
+
+    val notification = NotificationCompat.Builder(context, CHANNEL_UPDATES)
+      .setSmallIcon(R.drawable.ic_notification_update)
+      .setContentTitle(title)
+      .setContentText(summary)
+      .setStyle(NotificationCompat.BigTextStyle().bigText(expanded))
+      .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+      .setCategory(NotificationCompat.CATEGORY_STATUS)
+      .setAutoCancel(true)
+      .setContentIntent(openUpdatePendingIntent)
+      .addAction(
+        R.drawable.ic_notification_update,
+        "View Update",
+        openUpdatePendingIntent,
+      )
+      .build()
+
+    try {
+      NotificationManagerCompat.from(context).notify(NOTIFICATION_ID_APP_UPDATE, notification)
+    } catch (_: SecurityException) {
+      // Permission revoked between check and notify
+    }
+  }
+
+  fun cancelUpdateNotification() {
+    NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID_APP_UPDATE)
+  }
+
   private fun buildActionPendingIntent(
     action: String,
     requestCode: Int,
@@ -239,7 +309,9 @@ class NotificationHelper(private val context: Context) {
 
   companion object {
     const val CHANNEL_REMINDERS = "med_reminders"
+    const val CHANNEL_UPDATES = "app_updates"
     const val WEAR_BRIDGE_TAG = "med_reminders"
+    const val NOTIFICATION_ID_APP_UPDATE = 900_001
 
     const val ACTION_LABEL_TAKE = "Take"
     const val ACTION_LABEL_SNOOZE_1H = "Snooze 1 hr"

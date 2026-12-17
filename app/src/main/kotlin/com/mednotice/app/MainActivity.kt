@@ -14,10 +14,12 @@ import com.mednotice.app.notifications.ReminderReceiver
 import com.mednotice.app.ui.MedNoticeApp
 import com.mednotice.app.ui.components.PendingReminderPrompt
 import com.mednotice.app.ui.theme.MedNoticeTheme
+import com.mednotice.app.update.UpdateCheckReceiver
 import kotlinx.coroutines.flow.MutableStateFlow
 
 class MainActivity : ComponentActivity() {
   private val pendingReminderPrompt = MutableStateFlow<PendingReminderPrompt?>(null)
+  private val openUpdateDialogRequest = MutableStateFlow(false)
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
@@ -28,6 +30,7 @@ class MainActivity : ComponentActivity() {
     setContent {
       MedNoticeTheme {
         val activePrompt = pendingReminderPrompt.collectAsStateWithLifecycle().value
+        val shouldOpenUpdateDialog = openUpdateDialogRequest.collectAsStateWithLifecycle().value
         Surface(
           modifier = Modifier.fillMaxSize(),
           color = MaterialTheme.colorScheme.background,
@@ -36,6 +39,8 @@ class MainActivity : ComponentActivity() {
             container = container,
             pendingReminderPrompt = activePrompt,
             onClearReminderPrompt = { pendingReminderPrompt.value = null },
+            openUpdateDialogSignal = shouldOpenUpdateDialog,
+            onConsumedUpdateDialogSignal = { openUpdateDialogRequest.value = false },
           )
         }
       }
@@ -65,6 +70,11 @@ class MainActivity : ComponentActivity() {
         suggestedInjectionSite = intent.getStringExtra(ReminderReceiver.EXTRA_INJECTION_SITE),
       )
       intent.removeExtra(ReminderReceiver.EXTRA_OPEN_REMINDER_SHEET)
+    }
+
+    if (intent.getBooleanExtra(UpdateCheckReceiver.EXTRA_OPEN_UPDATE_DIALOG, false)) {
+      openUpdateDialogRequest.value = true
+      intent.removeExtra(UpdateCheckReceiver.EXTRA_OPEN_UPDATE_DIALOG)
     }
   }
 }

@@ -6,6 +6,7 @@ import com.mednotice.app.data.repository.MedNoticeRepository
 import com.mednotice.app.notifications.AndroidReminderScheduler
 import com.mednotice.app.notifications.NotificationHelper
 import com.mednotice.app.notifications.ReminderScheduler
+import com.mednotice.app.update.AppUpdateManager
 
 class AppContainer(context: Context) {
   private val appContext = context.applicationContext
@@ -27,6 +28,13 @@ class AppContainer(context: Context) {
       database = database,
       dao = database.medNoticeDao(),
       reminderScheduler = reminderScheduler,
+    )
+  }
+
+  val appUpdateManager: AppUpdateManager by lazy {
+    AppUpdateManager(
+      context = appContext,
+      notificationHelper = notificationHelper,
     )
   }
 }

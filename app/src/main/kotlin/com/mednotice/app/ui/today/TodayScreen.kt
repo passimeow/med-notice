@@ -30,8 +30,11 @@ import androidx.compose.material.icons.rounded.Medication
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Vaccines
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -76,11 +79,14 @@ import com.mednotice.app.domain.ParsedInjectionSite
 import com.mednotice.app.domain.ScheduleCalculator
 import com.mednotice.app.domain.ScheduledDoseState
 import com.mednotice.app.domain.TodayScheduledDose
+import com.mednotice.app.ui.components.AppUpdateBanner
 import com.mednotice.app.ui.components.InjectionSitePickerDialog
 import com.mednotice.app.ui.components.MedTagPalette
 import com.mednotice.app.ui.components.icon
 import com.mednotice.app.ui.theme.MedNoticeColors
 import com.mednotice.app.ui.theme.MedNoticeTheme
+import com.mednotice.app.update.AppUpdateInfo
+import com.mednotice.app.update.AppUpdateUiState
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -88,8 +94,12 @@ fun TodayScreen(
   uiState: TodayUiState,
   needsNotificationPermission: Boolean,
   needsExactAlarmPermission: Boolean = false,
+  updateState: AppUpdateUiState = AppUpdateUiState(currentVersionName = "1.7"),
   onRequestNotificationPermission: () -> Unit,
   onRequestExactAlarmPermission: () -> Unit = {},
+  onOpenUpdateDialog: () -> Unit = {},
+  onDismissUpdateBanner: () -> Unit = {},
+  onPrimaryUpdateBannerAction: () -> Unit = {},
   onSendTestNotification: () -> Unit,
   onMarkScheduledDose: (TodayScheduledDose, DoseStatus, String?) -> Unit,
   onUndoScheduledDose: (TodayScheduledDose) -> Unit,
@@ -121,6 +131,29 @@ fun TodayScreen(
         }
       },
       actions = {
+        IconButton(onClick = onOpenUpdateDialog) {
+          BadgedBox(
+            badge = {
+              if (updateState.availableUpdate != null) {
+                Badge(containerColor = MaterialTheme.colorScheme.error)
+              }
+            },
+          ) {
+            Icon(
+              imageVector = Icons.Rounded.SystemUpdate,
+              contentDescription = if (updateState.availableUpdate != null) {
+                "App update available"
+              } else {
+                "Check for app updates"
+              },
+              tint = if (updateState.availableUpdate != null) {
+                MaterialTheme.colorScheme.primary
+              } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+              },
+            )
+          }
+        }
         if (uiState.hasAnyMedications) {
           IconButton(onClick = onSendTestNotification) {
             Icon(
@@ -148,6 +181,17 @@ fun TodayScreen(
       contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
       verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
+      if (updateState.showBanner) {
+        item(key = "app_update_banner") {
+          AppUpdateBanner(
+            updateState = updateState,
+            onOpenDialog = onOpenUpdateDialog,
+            onPrimaryAction = onPrimaryUpdateBannerAction,
+            onDismiss = onDismissUpdateBanner,
+          )
+        }
+      }
+
       if (needsNotificationPermission) {
         item(key = "notif_banner") {
           NotificationPermissionBanner(onEnable = onRequestNotificationPermission)
@@ -1321,6 +1365,65 @@ fun TodayScreenEmptyPreview() {
           hasAnyMedications = false,
         ),
         needsNotificationPermission = true,
+        onRequestNotificationPermission = {},
+        onSendTestNotification = {},
+        onMarkScheduledDose = { _, _, _ -> },
+        onUndoScheduledDose = {},
+        onQuickLogAsNeeded = { _, _ -> },
+        onOpenManualSheet = {},
+        onAddMedication = {},
+        onLoadSampleData = {},
+      )
+    }
+  }
+}
+
+@Preview(showBackground = true, showSystemUi = true, name = "Today — Update Available")
+@Composable
+fun TodayScreenUpdateBannerPreview() {
+  MedNoticeTheme {
+    Surface(color = MaterialTheme.colorScheme.background) {
+      TodayScreen(
+        uiState = TodayUiState(
+          isLoading = false,
+          dateSubtitle = "Wednesday, December 16",
+          hasAnyMedications = true,
+          takenScheduledCount = 1,
+          totalScheduledCount = 2,
+          scheduledDoses = listOf(
+            TodayScheduledDose(
+              medication = MedicationEntity(
+                id = 1L,
+                name = "Lisinopril",
+                dosage = "10 mg",
+                form = MedicationForm.TABLET,
+                type = MedicationType.SCHEDULED,
+                colorTag = 0,
+              ),
+              schedule = ScheduleEntity(id = 1L, medicationId = 1L, hour = 8, minute = 0),
+              dateKey = "2026-12-16",
+              scheduledTimeMillis = 1765893600000L,
+              formattedTime = "8:00 AM",
+              state = ScheduledDoseState.DUE,
+              loggedDose = null,
+            ),
+          ),
+        ),
+        needsNotificationPermission = false,
+        updateState = AppUpdateUiState(
+          currentVersionName = "1.7",
+          availableUpdate = AppUpdateInfo(
+            tagName = "v1.8.0",
+            versionDisplay = "1.8.0",
+            releaseTitle = "Med Notice v1.8.0",
+            releaseNotes = "- New feature highlights",
+            releaseUrl = "https://github.com/passimeow/med-notice/releases/tag/v1.8.0",
+            apkDownloadUrl = "https://github.com/passimeow/med-notice/releases/download/v1.8.0/MedNotice-v1.8-debug.apk",
+            apkFileName = "MedNotice-v1.8-debug.apk",
+            apkSizeBytes = 19_922_944L,
+            publishedAtIso = "2026-12-16T18:00:00Z",
+          ),
+        ),
         onRequestNotificationPermission = {},
         onSendTestNotification = {},
         onMarkScheduledDose = { _, _, _ -> },

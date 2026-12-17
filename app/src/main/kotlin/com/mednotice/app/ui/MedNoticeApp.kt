@@ -35,6 +35,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,10 +55,12 @@ import com.mednotice.app.di.AppContainer
 import com.mednotice.app.domain.ScheduledDoseState
 import com.mednotice.app.notifications.NotificationHelper
 import com.mednotice.app.notifications.ReminderReceiver
+import com.mednotice.app.ui.components.AppUpdateDialog
 import com.mednotice.app.ui.components.ExportHistorySheet
 import com.mednotice.app.ui.components.ManualDoseSheet
 import com.mednotice.app.ui.components.PendingReminderPrompt
 import com.mednotice.app.ui.components.ReminderActionSheet
+import com.mednotice.app.update.UpdateDownloadState
 import com.mednotice.app.ui.history.HistoryScreen
 import com.mednotice.app.ui.history.HistoryViewModel
 import com.mednotice.app.ui.medications.AddEditMedicationScreen
@@ -86,6 +89,8 @@ fun MedNoticeApp(
   container: AppContainer,
   pendingReminderPrompt: PendingReminderPrompt? = null,
   onClearReminderPrompt: () -> Unit = {},
+  openUpdateDialogSignal: Boolean = false,
+  onConsumedUpdateDialogSignal: () -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   val context = LocalContext.current
@@ -105,6 +110,7 @@ fun MedNoticeApp(
   val todayState by todayViewModel.uiState.collectAsStateWithLifecycle()
   val medicationsState by medicationsViewModel.uiState.collectAsStateWithLifecycle()
   val historyState by historyViewModel.uiState.collectAsStateWithLifecycle()
+  val updateState by container.appUpdateManager.uiState.collectAsStateWithLifecycle()
 
   var currentTab by remember { mutableStateOf(BottomTab.TODAY) }
   var editorTarget by remember { mutableStateOf<EditorTarget?>(null) }
@@ -113,6 +119,18 @@ fun MedNoticeApp(
   var showManualSheet by remember { mutableStateOf(false) }
   var manualSheetPreselectedMed by remember { mutableStateOf<MedicationEntity?>(null) }
   var showExportSheet by remember { mutableStateOf(false) }
+  var showUpdateDialog by remember { mutableStateOf(false) }
+
+  LaunchedEffect(Unit) {
+    container.appUpdateManager.checkForUpdatesIfStale()
+  }
+
+  LaunchedEffect(openUpdateDialogSignal) {
+    if (openUpdateDialogSignal) {
+      showUpdateDialog = true
+      onConsumedUpdateDialogSignal()
+    }
+  }
 
   var hasNotificationPermission by remember {
     mutableStateOf(container.notificationHelper.hasNotificationPermission())
@@ -124,6 +142,7 @@ fun MedNoticeApp(
   LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
     hasNotificationPermission = container.notificationHelper.hasNotificationPermission()
     canScheduleExactAlarms = container.reminderScheduler.canScheduleExactAlarms()
+    container.appUpdateManager.onHostResumed()
   }
 
   val permissionLauncher = rememberLauncherForActivityResult(
@@ -281,8 +300,29 @@ fun MedNoticeApp(
             uiState = todayState,
             needsNotificationPermission = !hasNotificationPermission,
             needsExactAlarmPermission = !canScheduleExactAlarms,
+            updateState = updateState,
             onRequestNotificationPermission = requestNotificationPermission,
             onRequestExactAlarmPermission = requestExactAlarmPermission,
+            onOpenUpdateDialog = {
+              showUpdateDialog = true
+              if (updateState.availableUpdate == null && !updateState.isChecking) {
+                container.appUpdateManager.checkForUpdatesManual()
+              }
+            },
+            onDismissUpdateBanner = container.appUpdateManager::dismissBannerForCurrentUpdate,
+            onPrimaryUpdateBannerAction = {
+              when (updateState.downloadState) {
+                is UpdateDownloadState.ReadyToInstall -> {
+                  container.appUpdateManager.installDownloadedApk()
+                }
+                is UpdateDownloadState.NeedsInstallPermission -> {
+                  container.appUpdateManager.openUnknownSourcesSettings()
+                }
+                else -> {
+                  showUpdateDialog = true
+                }
+              }
+            },
             onSendTestNotification = {
               if (!container.notificationHelper.hasNotificationPermission()) {
                 requestNotificationPermission()
@@ -441,6 +481,28 @@ fun MedNoticeApp(
         showExportSheet = false
         shareCsvFile(context, csvText, fileName)
       },
+    )
+  }
+
+  if (showUpdateDialog) {
+    AppUpdateDialog(
+      updateState = updateState,
+      onDismiss = { showUpdateDialog = false },
+      onCheckNow = container.appUpdateManager::checkForUpdatesManual,
+      onDownloadAndInstall = container.appUpdateManager::startDownloadAndInstall,
+      onInstallDownloaded = container.appUpdateManager::installDownloadedApk,
+      onCancelDownload = container.appUpdateManager::cancelDownload,
+      onOpenInstallPermission = {
+        if (!container.appUpdateManager.openUnknownSourcesSettings()) {
+          scope.launch {
+            snackbarHostState.showSnackbar("Open Settings > Apps > Med Notice to allow app installs")
+          }
+        }
+      },
+      onOpenGitHub = {
+        container.appUpdateManager.openReleasePageInBrowser()
+      },
+      onToggleAutoCheck = container.appUpdateManager::setAutoCheckEnabled,
     )
   }
 

@@ -10,6 +10,7 @@ An offline-first Android medication reminder and as-needed (PRN) dose tracking a
 - **Quick 1-Tap As-Needed (PRN) Logging**: Track medications like Advil with elapsed time since the last dose, optional minimum dosing intervals (next safe dose countdown + early-dose confirmation), and 24-hour dose counts.
 - **Manual & Backdated Logging**: Log saved medications or ad-hoc one-off doses with quick time presets (`Now`, `15m ago`, `30m ago`, `1h ago`, `2h ago`, or custom time picker) and notes.
 - **History & Doctor Export**: "Last Taken Overview" strip, searchable/filterable chronological dose timeline, and exportable **Doctor Summary** (share/copy text) or **CSV** file via `FileProvider`.
+- **GitHub Update Alerts & In-App Installer**: Checks GitHub Releases automatically on launch and once daily in the background (with an Android notification and dismissible Today banner), shows release notes, and downloads & installs new APK releases directly inside the app.
 
 ## Tech Stack
 

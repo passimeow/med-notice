@@ -11,5 +11,6 @@ class MedNoticeApplication : Application() {
     super.onCreate()
     container = AppContainer(this)
     container.notificationHelper.ensureChannelsCreated()
+    container.appUpdateManager.ensureBackgroundScheduleSynced()
   }
 }
