@@ -103,8 +103,17 @@ fun MedNoticeApp(
   val medicationsViewModel: MedicationsViewModel = viewModel(
     factory = MedicationsViewModel.factory(container.repository)
   )
+  val uiPrefs = remember(context) {
+    context.applicationContext.getSharedPreferences("med_notice_ui", Context.MODE_PRIVATE)
+  }
   val historyViewModel: HistoryViewModel = viewModel(
-    factory = HistoryViewModel.factory(container.repository)
+    factory = HistoryViewModel.factory(
+      repository = container.repository,
+      initialFilterExpanded = uiPrefs.getBoolean("history_filter_expanded", true),
+      onPersistFilterExpanded = { expanded ->
+        uiPrefs.edit().putBoolean("history_filter_expanded", expanded).apply()
+      },
+    ),
   )
 
   val todayState by todayViewModel.uiState.collectAsStateWithLifecycle()
@@ -413,6 +422,7 @@ fun MedNoticeApp(
           HistoryScreen(
             uiState = historyState,
             onViewModeChange = historyViewModel::setViewMode,
+            onToggleFilterExpanded = historyViewModel::toggleFilterExpanded,
             onSelectDate = historyViewModel::selectDate,
             onStepMonth = historyViewModel::stepMonth,
             onJumpToToday = historyViewModel::jumpToToday,

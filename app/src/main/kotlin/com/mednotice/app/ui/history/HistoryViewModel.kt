@@ -48,6 +48,7 @@ data class DayLogGroup(
 data class HistoryUiState(
   val isLoading: Boolean = true,
   val viewMode: HistoryViewMode = HistoryViewMode.CALENDAR,
+  val isFilterExpanded: Boolean = true,
   val searchQuery: String = "",
   val selectedMedicationFilter: String? = null,
   val medicationFilterOptions: List<String> = emptyList(),
@@ -71,6 +72,7 @@ data class HistoryUiState(
 
 private data class HistoryControlsState(
   val viewMode: HistoryViewMode = HistoryViewMode.CALENDAR,
+  val isFilterExpanded: Boolean = true,
   val searchQuery: String = "",
   val selectedMedicationFilter: String? = null,
   val displayedMonth: YearMonth = YearMonth.now(),
@@ -79,9 +81,13 @@ private data class HistoryControlsState(
 
 class HistoryViewModel(
   private val repository: MedNoticeRepository,
+  initialFilterExpanded: Boolean = true,
+  private val onPersistFilterExpanded: (Boolean) -> Unit = {},
 ) : ViewModel() {
 
-  private val controlsFlow = MutableStateFlow(HistoryControlsState())
+  private val controlsFlow = MutableStateFlow(
+    HistoryControlsState(isFilterExpanded = initialFilterExpanded)
+  )
   private val dayHeaderFormatter = DateTimeFormatter.ofPattern("EEE, MMM d, yyyy", Locale.getDefault())
   private val shortDayFormatter = DateTimeFormatter.ofPattern("EEE, MMM d", Locale.getDefault())
   private val monthTitleFormatter = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault())
@@ -167,6 +173,7 @@ class HistoryViewModel(
     HistoryUiState(
       isLoading = false,
       viewMode = controls.viewMode,
+      isFilterExpanded = controls.isFilterExpanded,
       searchQuery = controls.searchQuery,
       selectedMedicationFilter = medFilter,
       medicationFilterOptions = distinctNames,
@@ -195,6 +202,12 @@ class HistoryViewModel(
 
   fun setViewMode(mode: HistoryViewMode) {
     controlsFlow.update { it.copy(viewMode = mode) }
+  }
+
+  fun toggleFilterExpanded() {
+    val next = !controlsFlow.value.isFilterExpanded
+    controlsFlow.update { it.copy(isFilterExpanded = next) }
+    onPersistFilterExpanded(next)
   }
 
   fun setSearchQuery(query: String) {
@@ -283,11 +296,19 @@ class HistoryViewModel(
   }
 
   companion object {
-    fun factory(repository: MedNoticeRepository): ViewModelProvider.Factory =
+    fun factory(
+      repository: MedNoticeRepository,
+      initialFilterExpanded: Boolean = true,
+      onPersistFilterExpanded: (Boolean) -> Unit = {},
+    ): ViewModelProvider.Factory =
       object : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
-          HistoryViewModel(repository) as T
+          HistoryViewModel(
+            repository = repository,
+            initialFilterExpanded = initialFilterExpanded,
+            onPersistFilterExpanded = onPersistFilterExpanded,
+          ) as T
       }
   }
 }

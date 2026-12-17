@@ -1,6 +1,10 @@
 package com.mednotice.app.ui.history
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -30,8 +34,11 @@ import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.IosShare
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Vaccines
 import androidx.compose.material3.CircularProgressIndicator
@@ -82,6 +89,7 @@ import java.util.Locale
 fun HistoryScreen(
   uiState: HistoryUiState,
   onViewModeChange: (HistoryViewMode) -> Unit = {},
+  onToggleFilterExpanded: () -> Unit = {},
   onSelectDate: (LocalDate) -> Unit = {},
   onStepMonth: (Long) -> Unit = {},
   onJumpToToday: () -> Unit = {},
@@ -187,87 +195,91 @@ fun HistoryScreen(
       contentPadding = PaddingValues(top = 2.dp, bottom = 96.dp),
       verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-      // Compact view mode toggle + optional expandable search
+      // Compact view mode toggle + collapsible medication filters + optional expandable search
       item(key = "mode_and_search") {
+        val hasFilterStrip = uiState.lastTakenSummaries.isNotEmpty() || uiState.medicationFilterOptions.size > 1
         Column(
-          modifier = Modifier.padding(horizontal = 16.dp),
           verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
           Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+              .fillMaxWidth()
+              .padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
           ) {
             HistoryViewModeToggle(
               viewMode = uiState.viewMode,
               onViewModeChange = onViewModeChange,
             )
 
-            val hasActiveFilter = uiState.selectedMedicationFilter != null || uiState.searchQuery.isNotBlank()
-            if (hasActiveFilter) {
-              Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
-                modifier = Modifier
-                  .clip(RoundedCornerShape(10.dp))
-                  .clickable {
-                    onSelectMedicationFilter(null)
-                    onSearchQueryChange("")
-                    isSearchExpanded = false
-                  },
+            if (hasFilterStrip) {
+              Box(
+                modifier = Modifier.weight(1f),
+                contentAlignment = Alignment.CenterEnd,
               ) {
-                Row(
-                  modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                  verticalAlignment = Alignment.CenterVertically,
-                  horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                  Text(
-                    text = "${uiState.filteredTotalCount} match${if (uiState.filteredTotalCount == 1) "" else "es"}",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    fontWeight = FontWeight.SemiBold,
-                  )
-                  Icon(
-                    imageVector = Icons.Rounded.Close,
-                    contentDescription = "Clear filters",
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.size(14.dp),
-                  )
-                }
+                MedicationFilterCollapseButton(
+                  expanded = uiState.isFilterExpanded,
+                  selectedMedication = uiState.selectedMedicationFilter,
+                  onToggle = onToggleFilterExpanded,
+                  onClearFilter = { onSelectMedicationFilter(null) },
+                )
               }
             }
           }
 
-          AnimatedVisibility(visible = showSearchField) {
-            OutlinedTextField(
-              value = uiState.searchQuery,
-              onValueChange = onSearchQueryChange,
-              placeholder = { Text("Search medication, site, or notes...") },
-              leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-              trailingIcon = if (uiState.searchQuery.isNotEmpty()) {
-                {
-                  IconButton(onClick = { onSearchQueryChange("") }) {
-                    Icon(Icons.Rounded.Close, contentDescription = "Clear search")
+          AnimatedVisibility(
+            visible = showSearchField,
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut(),
+          ) {
+            Column(
+              modifier = Modifier.padding(horizontal = 16.dp),
+              verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+              OutlinedTextField(
+                value = uiState.searchQuery,
+                onValueChange = onSearchQueryChange,
+                placeholder = { Text("Search medication, site, or notes...") },
+                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                trailingIcon = if (uiState.searchQuery.isNotEmpty()) {
+                  {
+                    IconButton(onClick = { onSearchQueryChange("") }) {
+                      Icon(Icons.Rounded.Close, contentDescription = "Clear search")
+                    }
                   }
-                }
-              } else null,
-              singleLine = true,
-              shape = RoundedCornerShape(14.dp),
-              modifier = Modifier.fillMaxWidth(),
-            )
-          }
-        }
-      }
+                } else null,
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth(),
+              )
 
-      // Condensed Last-Taken + Filter pill strip (single compact row)
-      if (uiState.lastTakenSummaries.isNotEmpty() || uiState.medicationFilterOptions.size > 1) {
-        item(key = "compact_filter_strip") {
-          CompactLastTakenFilterStrip(
-            summaries = uiState.lastTakenSummaries,
-            allMedicationNames = uiState.medicationFilterOptions,
-            selectedMedication = uiState.selectedMedicationFilter,
-            onSelectMedication = onSelectMedicationFilter,
-          )
+              if (uiState.searchQuery.isNotBlank()) {
+                Text(
+                  text = "${uiState.filteredTotalCount} match${if (uiState.filteredTotalCount == 1) "" else "es"}",
+                  style = MaterialTheme.typography.labelMedium,
+                  color = MaterialTheme.colorScheme.primary,
+                  fontWeight = FontWeight.SemiBold,
+                )
+              }
+            }
+          }
+
+          // Collapsible Last-Taken + Medication filter pill strip
+          if (hasFilterStrip) {
+            AnimatedVisibility(
+              visible = uiState.isFilterExpanded,
+              enter = expandVertically() + fadeIn(),
+              exit = shrinkVertically() + fadeOut(),
+            ) {
+              CompactLastTakenFilterStrip(
+                summaries = uiState.lastTakenSummaries,
+                allMedicationNames = uiState.medicationFilterOptions,
+                selectedMedication = uiState.selectedMedicationFilter,
+                onSelectMedication = onSelectMedicationFilter,
+              )
+            }
+          }
         }
       }
 
@@ -411,6 +423,92 @@ private fun ViewModeTab(
         style = MaterialTheme.typography.labelLarge,
         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
         color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+    }
+  }
+}
+
+@Composable
+private fun MedicationFilterCollapseButton(
+  expanded: Boolean,
+  selectedMedication: String?,
+  onToggle: () -> Unit,
+  onClearFilter: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val hasSelection = !selectedMedication.isNullOrBlank()
+  Surface(
+    shape = RoundedCornerShape(12.dp),
+    color = if (hasSelection) {
+      MaterialTheme.colorScheme.primaryContainer
+    } else {
+      MaterialTheme.colorScheme.surfaceContainerLow
+    },
+    border = BorderStroke(
+      width = 1.dp,
+      color = if (hasSelection) {
+        MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)
+      } else {
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+      },
+    ),
+    modifier = modifier
+      .clip(RoundedCornerShape(12.dp))
+      .clickable(onClick = onToggle),
+  ) {
+    Row(
+      modifier = Modifier.padding(start = 10.dp, end = 6.dp, top = 7.dp, bottom = 7.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+      Icon(
+        imageVector = Icons.Rounded.FilterList,
+        contentDescription = null,
+        tint = if (hasSelection) {
+          MaterialTheme.colorScheme.onPrimaryContainer
+        } else {
+          MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        modifier = Modifier.size(16.dp),
+      )
+      Text(
+        text = selectedMedication ?: "Filters",
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = if (hasSelection) FontWeight.SemiBold else FontWeight.Medium,
+        color = if (hasSelection) {
+          MaterialTheme.colorScheme.onPrimaryContainer
+        } else {
+          MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.weight(1f, fill = false),
+      )
+      if (hasSelection && !expanded) {
+        Box(
+          modifier = Modifier
+            .size(20.dp)
+            .clip(CircleShape)
+            .clickable(onClick = onClearFilter),
+          contentAlignment = Alignment.Center,
+        ) {
+          Icon(
+            imageVector = Icons.Rounded.Close,
+            contentDescription = "Clear medication filter",
+            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+            modifier = Modifier.size(14.dp),
+          )
+        }
+      }
+      Icon(
+        imageVector = if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+        contentDescription = if (expanded) "Collapse medication filters" else "Expand medication filters",
+        tint = if (hasSelection) {
+          MaterialTheme.colorScheme.onPrimaryContainer
+        } else {
+          MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        modifier = Modifier.size(18.dp),
       )
     }
   }
@@ -1227,6 +1325,75 @@ fun HistoryListScreenPreview() {
             DayLogGroup("2026-12-16", "Yesterday", day2Logs),
           ),
           allLogs = day1Logs + day2Logs,
+        ),
+        onSearchQueryChange = {},
+        onSelectMedicationFilter = {},
+        onDeleteLog = {},
+        onOpenExport = {},
+      )
+    }
+  }
+}
+
+@Preview(showBackground = true, showSystemUi = true, name = "History — Collapsed Filters (Dark)")
+@Composable
+fun HistoryCollapsedFilterDarkPreview() {
+  val zoneId = ZoneId.systemDefault()
+  val today = LocalDate.of(2026, 12, 17)
+  val month = YearMonth.of(2026, 12)
+
+  fun epoch(day: Int, hour: Int, minute: Int): Long =
+    LocalDate.of(2026, 12, day).atTime(hour, minute).atZone(zoneId).toInstant().toEpochMilli()
+
+  val sampleLogs = listOf(
+    DoseLogEntity(
+      id = 1L,
+      medicationName = "Lisinopril",
+      dosage = "10 mg",
+      status = DoseStatus.TAKEN,
+      logSource = DoseSource.SCHEDULED,
+      takenAtMillis = epoch(17, 12, 10),
+    ),
+    DoseLogEntity(
+      id = 2L,
+      medicationName = "Ozempic",
+      dosage = "0.5 mg",
+      status = DoseStatus.TAKEN,
+      logSource = DoseSource.SCHEDULED,
+      takenAtMillis = epoch(16, 19, 0),
+      injectionSite = "Left Arm",
+    ),
+  )
+
+  val activityByDate = HistoryCalendarCalculator.summarizeByDate(sampleLogs, zoneId)
+  val cells = HistoryCalendarCalculator.buildMonthGrid(month, today, today, activityByDate)
+  val stats = HistoryCalendarCalculator.computeMonthStats(month, activityByDate)
+
+  MedNoticeTheme(darkTheme = true) {
+    Surface(color = MaterialTheme.colorScheme.background) {
+      HistoryScreen(
+        uiState = HistoryUiState(
+          isLoading = false,
+          viewMode = HistoryViewMode.CALENDAR,
+          isFilterExpanded = false,
+          medicationFilterOptions = listOf("Lisinopril", "Ozempic"),
+          lastTakenSummaries = listOf(
+            LastTakenSummary("Lisinopril", "10 mg", epoch(17, 12, 10), "1h 51m ago", "12:10 PM"),
+            LastTakenSummary("Ozempic", "0.5 mg", epoch(16, 19, 0), "1d ago", "Yesterday", "Left Arm"),
+          ),
+          displayedMonth = month,
+          displayedMonthLabel = "December 2026",
+          selectedDate = today,
+          selectedDateHeader = "Today · Thu, Dec 17",
+          isTodaySelected = true,
+          isCurrentMonthDisplayed = true,
+          calendarCells = cells,
+          monthStats = stats,
+          selectedDayLogs = sampleLogs.take(1),
+          latestMatchingDate = today,
+          filteredTotalCount = sampleLogs.size,
+          totalLoggedDays = 2,
+          allLogs = sampleLogs,
         ),
         onSearchQueryChange = {},
         onSelectMedicationFilter = {},
