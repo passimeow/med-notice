@@ -1,32 +1,156 @@
+<div align="center">
+
 # Med Notice
 
-An offline-first Android medication reminder and as-needed (PRN) dose tracking app built with **Kotlin**, **Jetpack Compose (Material 3)**, and **Room**.
+**Privacy-first Android medication reminder, injectable rotation tracker, and dose history calendar.**
 
-## Features
+[![Latest Release](https://img.shields.io/github/v/release/passimeow/med-notice?style=for-the-badge&color=006A6A&label=Latest%20APK)](https://github.com/passimeow/med-notice/releases/latest)
+[![Android](https://img.shields.io/badge/Android-8.0%2B%20(API%2026)-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/passimeow/med-notice/releases/latest)
+[![Kotlin](https://img.shields.io/badge/Kotlin-2.3-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)](https://kotlinlang.org)
+[![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?style=for-the-badge&logo=jetpackcompose&logoColor=white)](https://developer.android.com/compose)
+[![Offline First](https://img.shields.io/badge/Data-100%25%20On--Device-2E7D32?style=for-the-badge)](#privacy--permissions)
 
-- **Scheduled Medication Reminders**: Daily fixed times and custom day-of-week schedules backed by `AlarmManager` with automatic rescheduling across reboots and timezone changes.
-- **Persistent 3-Minute Repeat & Phone/Watch Quick Actions**: Sends a fresh phone & smartwatch alert every **3 minutes** until you interact—with native 3-action controls in exact order (**Take**, **Snooze 1 hr**, **Skip**) on your notification shade, paired smartwatch, and tap-to-open quick-action sheet.
-- **Injectable Area & Side Tracking**: Select an injection area (**Arms**, **Legs**, **Stomach**, or **Other**) once and stay on that area while freely selecting **Left** or **Right** side—with high-contrast **Last Applied** & **Next Side** cards on the Today screen, take dialog, reminder sheet, notifications, and exports.
-- **Quick 1-Tap As-Needed (PRN) Logging**: Track medications like Advil with elapsed time since the last dose, optional minimum dosing intervals (next safe dose countdown + early-dose confirmation), and 24-hour dose counts.
-- **Manual & Backdated Logging**: Log saved medications or ad-hoc one-off doses with quick time presets (`Now`, `15m ago`, `30m ago`, `1h ago`, `2h ago`, or custom time picker) and notes.
-- **History Calendar & Doctor Export**: Condensed monthly **Calendar View** (with taken, injection, and skipped indicators, 1-tap day inspection, compact Last-Taken filter pills, and a 1-tap toggle to grouped **List View**), expandable search, and exportable **Doctor Summary** (share/copy text) or **CSV** file via `FileProvider`.
-- **GitHub Update Alerts & In-App Installer**: Checks GitHub Releases automatically on launch and once daily in the background (with an Android notification and dismissible Today banner), shows release notes, and downloads & installs new APK releases directly inside the app.
+[Features](#key-features) •
+[Screenshots](#screenshots) •
+[Installation](#installation) •
+[Privacy & Permissions](#privacy--permissions) •
+[Tech Stack](#architecture--tech-stack) •
+[Build from Source](#building--testing)
 
-## Tech Stack
+</div>
 
-- Kotlin 2.3 · Jetpack Compose (Material 3) · AGP 9.0 · Gradle 9.1
-- Room + KSP (`app/schemas/` exported)
-- `AlarmManager`, `BroadcastReceiver`, `NotificationCompat`, `FileProvider`
-- Minimum SDK: API 26 (Android 8.0+) · Target SDK: API 36
+---
+
+**Med Notice** is a clean, native Android application designed to make daily medications, as-needed (PRN) pain relievers, and weekly injectables effortless to stay on top of—without accounts, subscriptions, ads, or cloud tracking.
+
+## Screenshots
+
+<div align="center">
+<table>
+  <tr>
+    <td align="center" width="25%">
+      <img src="docs/screenshots/today-dashboard.png" alt="Today Dashboard" width="210" /><br />
+      <sub><b>Today Dashboard</b><br />PRN quick-log, cooldown timers &amp; last injection site</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="docs/screenshots/history-calendar-light.png" alt="History Calendar Light Mode" width="210" /><br />
+      <sub><b>History Calendar</b><br />Monthly adherence dots &amp; grouped day cards</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="docs/screenshots/history-calendar-dark.png" alt="History Calendar Dark Mode" width="210" /><br />
+      <sub><b>Dark Mode &amp; Collapsible Filters</b><br />Compact filter toggle with remembered state</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="docs/screenshots/medications-cabinet.png" alt="Medications Cabinet" width="210" /><br />
+      <sub><b>Medications Cabinet</b><br />Scheduled, PRN &amp; rotation rules at a glance</sub>
+    </td>
+  </tr>
+</table>
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/reminder-action-sheet.png" alt="Reminder Action Sheet & Injection Site Picker" width="270" /><br />
+      <sub><b>Reminder Quick-Action &amp; Site Rotation Sheet</b><br />Sticky area selector, last-applied callout &amp; Take / Snooze 1 hr / Skip</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/in-app-updater.png" alt="In-App GitHub Updater" width="270" /><br />
+      <sub><b>Built-In GitHub Release Updater</b><br />Automatic update alerts, release notes &amp; direct APK install</sub>
+    </td>
+  </tr>
+</table>
+</div>
+
+---
+
+## Key Features
+
+### Persistent Reminders & Smartwatch Quick Actions
+- **Flexible scheduling**: Create daily fixed-time schedules or custom day-of-week routines backed by Android's `AlarmManager`, automatically restored after device reboots and timezone changes.
+- **Persistent 3-minute repeat alerts**: If a dose reminder goes unanswered, Med Notice posts a fresh heads-up alert and smartwatch buzz every **3 minutes** until you interact with it.
+- **Native phone & watch actions**: Act directly from the Android notification shade, paired Wear OS watch, or bridged smartwatch in exact order: **Take**, **Snooze 1 hr**, or **Skip**—or tap the notification to open the quick-action sheet.
+
+### Injectable Area & Side Rotation Tracking
+- **Sticky area selection**: Choose **Arms**, **Legs**, **Stomach**, or **Other** (custom area) once. Med Notice stays on your chosen area when logging while letting you pick **Left** or **Right** side freely (and automatically remembers if you switch areas).
+- **High-visibility site history**: Prominent **LAST APPLIED** and **NEXT SIDE** panels appear directly on the Today screen, dose confirmation dialog, reminder sheet, and reminder notifications—so you never have to guess where your last injection went.
+
+### 1-Tap As-Needed (PRN) & Manual Logging
+- **Instant PRN tracking**: Log medications like Advil or Zyrtec in a single tap right from the Today screen, with live elapsed time since your last dose and rolling 24-hour counts.
+- **Minimum dosing intervals**: Optionally set a minimum wait window (e.g., 6 hours) to see a **"Next at …"** cooldown badge and a safety confirmation prompt before logging early.
+- **Backdated & ad-hoc entries**: Record earlier doses with quick presets (`Now`, `15m ago`, `30m ago`, `1h ago`, `2h ago`, or a custom time picker), add notes, or log one-off medications without cluttering your main cabinet.
+
+### Condensed History Calendar & Clinical Exports
+- **Monthly calendar view**: See an entire month of adherence at a glance with color-coded day indicators (**Taken**, **Injection**, **Skipped**), monthly totals, and a 1-tap **Today** jump pill.
+- **Collapsible medication filters & search**: Filter the calendar and timeline using a compact, collapsible **Last Taken** pill strip (whose collapsed state persists across sessions) plus an expandable search bar for medication names, injection sites, and notes.
+- **Doctor Summary & CSV export**: Share or copy a clean plain-text **Doctor Summary** or export a standard **RFC-4180 CSV** file of your dose history via Android's share sheet (`FileProvider`).
+
+### Automatic GitHub Release Updates
+- **Stay current effortlessly**: Checks GitHub Releases automatically on launch and once daily in the background, notifying you politely when a newer version is posted.
+- **Direct in-app installation**: Read release notes, stream the verified `.apk` download with live progress, and upgrade in-place without losing any saved medications or history.
+
+---
+
+## Installation
+
+> **Requires Android 8.0 (API 26) or newer.**
+
+1. Open the [**Latest Release**](https://github.com/passimeow/med-notice/releases/latest) page on your Android phone.
+2. Download the attached `MedNotice-v*-debug.apk` asset.
+3. Open the downloaded file to install (enable **Install unknown apps** if prompted by Android).
+4. Grant **Notifications** (and **Alarms & reminders** on Android 12+) inside Med Notice for reliable dose reminders.
+
+Once installed, Med Notice will automatically alert you when future releases are published on GitHub and let you download and install updates directly from inside the app.
+
+---
+
+## Privacy & Permissions
+
+All medications, schedules, injection sites, and dose logs are stored **exclusively on your device** in a local SQLite database (`Room`). Med Notice does **not** require an account, does **not** send health data to any server, and includes **zero** analytics or tracking SDKs.
+
+| Permission | Purpose |
+| --- | --- |
+| `POST_NOTIFICATIONS` | Deliver scheduled dose reminders and optional app update alerts. |
+| `SCHEDULE_EXACT_ALARM` | Fire scheduled dose reminders and 3-minute repeats accurately on time. |
+| `RECEIVE_BOOT_COMPLETED` | Automatically restore active medication alarms after your phone restarts. |
+| `INTERNET` / `ACCESS_NETWORK_STATE` | Used **only** to check GitHub Releases and download official app updates. |
+| `REQUEST_INSTALL_PACKAGES` | Launch Android's package installer when you choose to install an in-app update. |
+
+---
+
+## Architecture & Tech Stack
+
+- **Language & UI**: Kotlin `2.3.20` · Jetpack Compose (Material 3, light & dark themes)
+- **Persistence**: AndroidX Room `2.8.5` + KSP (`app/schemas/` versioned migrations)
+- **Scheduling & Notifications**: `AlarmManager`, `BroadcastReceiver`, `NotificationCompat` + `WearableExtender`
+- **Updates & Sharing**: Dependency-free GitHub Releases API client (`HttpURLConnection` + custom RFC-8259 JSON parser), verified APK streaming downloader, `FileProvider`
+- **Build System**: Android Gradle Plugin `9.0.1` · Gradle `9.1.0` · JDK 17 · Min SDK `26` · Target SDK `36`
+
+```text
+app/src/main/kotlin/com/mednotice/app/
+├── data/           # Room entities, DAO, non-destructive migrations, repository
+├── di/             # Lightweight manual dependency container (AppContainer)
+├── domain/         # Pure Kotlin calculators (schedules, PRN intervals, injection rotation, calendar grid, CSV/summary exporter)
+├── notifications/  # AlarmManager scheduler, ReminderReceiver, BootReceiver, Wear OS-ready NotificationHelper
+├── update/         # GitHub Releases API client, semantic version comparator, daily update scheduler, APK downloader/installer
+└── ui/             # Jetpack Compose screens (Today, Medications, Add/Edit, History Calendar) & Material 3 dialogs/sheets
+```
+
+---
 
 ## Building & Testing
 
 ```powershell
-# Run unit tests
+# Run all local JVM unit tests (Windows PowerShell)
 .\gradlew.bat testDebugUnitTest
 
-# Build installable debug APK
+# Build an installable debug APK
 .\gradlew.bat assembleDebug
 ```
 
-The debug APK is generated at `app/build/outputs/apk/debug/app-debug.apk`.
+```bash
+# macOS / Linux
+./gradlew testDebugUnitTest
+./gradlew assembleDebug
+```
+
+The generated APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
