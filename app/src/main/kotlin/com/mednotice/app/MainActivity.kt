@@ -58,16 +58,18 @@ class MainActivity : ComponentActivity() {
     val openSheet = intent.getBooleanExtra(ReminderReceiver.EXTRA_OPEN_REMINDER_SHEET, false)
     val scheduleId = intent.getLongExtra(ReminderReceiver.EXTRA_SCHEDULE_ID, -1L)
     val medicationId = intent.getLongExtra(ReminderReceiver.EXTRA_MEDICATION_ID, -1L)
+    val isPrnReminder = intent.getBooleanExtra(ReminderReceiver.EXTRA_IS_PRN_REMINDER, false)
 
-    if (openSheet && scheduleId > 0L) {
+    if (openSheet && (scheduleId > 0L || (isPrnReminder && medicationId > 0L))) {
       pendingReminderPrompt.value = PendingReminderPrompt(
         medicationId = medicationId,
-        scheduleId = scheduleId,
+        scheduleId = scheduleId.coerceAtLeast(0L),
         medicationName = intent.getStringExtra(ReminderReceiver.EXTRA_MEDICATION_NAME).orEmpty(),
         dosage = intent.getStringExtra(ReminderReceiver.EXTRA_DOSAGE).orEmpty(),
         scheduledTimeText = intent.getStringExtra(ReminderReceiver.EXTRA_SCHEDULED_TIME_TEXT).orEmpty(),
         injectionGuidance = intent.getStringExtra(ReminderReceiver.EXTRA_INJECTION_GUIDANCE),
         suggestedInjectionSite = intent.getStringExtra(ReminderReceiver.EXTRA_INJECTION_SITE),
+        isPrnReminder = isPrnReminder,
       )
       intent.removeExtra(ReminderReceiver.EXTRA_OPEN_REMINDER_SHEET)
     }

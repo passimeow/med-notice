@@ -52,6 +52,8 @@ import com.mednotice.app.data.local.MedicationEntity
 import com.mednotice.app.data.model.DoseStatus
 import com.mednotice.app.data.model.MedicationType
 import com.mednotice.app.di.AppContainer
+import com.mednotice.app.domain.AsNeededDoseStatus
+import com.mednotice.app.domain.DoseIntervalCalculator
 import com.mednotice.app.domain.ScheduledDoseState
 import com.mednotice.app.notifications.NotificationHelper
 import com.mednotice.app.notifications.ReminderReceiver
@@ -59,6 +61,7 @@ import com.mednotice.app.ui.components.AppUpdateDialog
 import com.mednotice.app.ui.components.ExportHistorySheet
 import com.mednotice.app.ui.components.ManualDoseSheet
 import com.mednotice.app.ui.components.PendingReminderPrompt
+import com.mednotice.app.ui.components.PrnReminderDialog
 import com.mednotice.app.ui.components.ReminderActionSheet
 import com.mednotice.app.update.UpdateDownloadState
 import com.mednotice.app.ui.history.HistoryScreen
@@ -127,6 +130,7 @@ fun MedNoticeApp(
 
   var showManualSheet by remember { mutableStateOf(false) }
   var manualSheetPreselectedMed by remember { mutableStateOf<MedicationEntity?>(null) }
+  var prnReminderTarget by remember { mutableStateOf<AsNeededDoseStatus?>(null) }
   var showExportSheet by remember { mutableStateOf(false) }
   var showUpdateDialog by remember { mutableStateOf(false) }
 
@@ -385,10 +389,14 @@ fun MedNoticeApp(
             },
             onUndoScheduledDose = todayViewModel::undoScheduledDose,
             onQuickLogAsNeeded = { med, injectionSite ->
+              container.notificationHelper.cancelAllNotificationsForPrn(med.id)
               todayViewModel.quickLogAsNeeded(med, injectionSite) { logId ->
                 val label = if (!injectionSite.isNullOrBlank()) "${med.name} ($injectionSite)" else med.name
                 showDoseLoggedSnackbar(label, logId)
               }
+            },
+            onManagePrnReminder = { status ->
+              prnReminderTarget = status
             },
             onOpenManualSheet = { med ->
               manualSheetPreselectedMed = med
@@ -413,6 +421,9 @@ fun MedNoticeApp(
             onQuickLogMedication = { med ->
               manualSheetPreselectedMed = med
               showManualSheet = true
+            },
+            onManagePrnReminder = { status ->
+              prnReminderTarget = status
             },
             onAddMedication = { openEditor(medicationId = null, initialType = MedicationType.SCHEDULED) },
           )
@@ -442,8 +453,8 @@ fun MedNoticeApp(
   }
 
   if (showManualSheet) {
-    val prnStatusMap = remember(todayState.asNeededStatuses) {
-      todayState.asNeededStatuses.associateBy { it.medication.id }
+    val prnStatusMap = remember(todayState.allAsNeededStatuses) {
+      todayState.allAsNeededStatuses.associateBy { it.medication.id }
     }
     ManualDoseSheet(
       savedMedications = todayState.activeMedications,
@@ -451,15 +462,39 @@ fun MedNoticeApp(
       injectionRotationStatuses = todayState.injectionRotationByMedId,
       preselectedMedication = manualSheetPreselectedMed,
       onDismiss = { showManualSheet = false },
-      onSubmitSaved = { med, dosage, takenAtMillis, notes, injectionSite ->
+      onSubmitSaved = { med, dosage, takenAtMillis, notes, injectionSite, nextReminderAtMillis ->
         showManualSheet = false
-        todayViewModel.logSavedDoseManual(med, dosage, takenAtMillis, notes, injectionSite) { logId ->
-          val label = if (!injectionSite.isNullOrBlank()) "${med.name} ($injectionSite)" else med.name
-          showDoseLoggedSnackbar(label, logId)
+        if (nextReminderAtMillis != null && !container.notificationHelper.hasNotificationPermission()) {
+          requestNotificationPermission()
+        }
+        container.notificationHelper.cancelAllNotificationsForPrn(med.id)
+        todayViewModel.logSavedDoseManual(
+          medication = med,
+          dosage = dosage,
+          takenAtMillis = takenAtMillis,
+          notes = notes,
+          injectionSite = injectionSite,
+          nextReminderAtMillis = nextReminderAtMillis,
+        ) { logId ->
+          val baseLabel = if (!injectionSite.isNullOrBlank()) "${med.name} ($injectionSite)" else med.name
+          if (nextReminderAtMillis != null) {
+            val timeLabel = DoseIntervalCalculator.formatClockOrDateTime(
+              nextReminderAtMillis,
+              System.currentTimeMillis(),
+            )
+            scope.launch {
+              snackbarHostState.showSnackbar("Logged $baseLabel · Reminder set for $timeLabel")
+            }
+          } else {
+            showDoseLoggedSnackbar(baseLabel, logId)
+          }
         }
       },
-      onSubmitAdHoc = { name, dosage, takenAtMillis, notes, saveAsNeeded, minIntervalHours ->
+      onSubmitAdHoc = { name, dosage, takenAtMillis, notes, saveAsNeeded, minIntervalHours, nextReminderAtMillis ->
         showManualSheet = false
+        if (nextReminderAtMillis != null && !container.notificationHelper.hasNotificationPermission()) {
+          requestNotificationPermission()
+        }
         todayViewModel.logAdHocDose(
           name = name,
           dosage = dosage,
@@ -467,8 +502,52 @@ fun MedNoticeApp(
           notes = notes,
           saveAsNeeded = saveAsNeeded,
           minIntervalHours = minIntervalHours,
+          nextReminderAtMillis = nextReminderAtMillis,
         ) { logId ->
-          showDoseLoggedSnackbar(name, logId)
+          if (nextReminderAtMillis != null) {
+            val timeLabel = DoseIntervalCalculator.formatClockOrDateTime(
+              nextReminderAtMillis,
+              System.currentTimeMillis(),
+            )
+            scope.launch {
+              snackbarHostState.showSnackbar("Logged $name · Reminder set for $timeLabel")
+            }
+          } else {
+            showDoseLoggedSnackbar(name, logId)
+          }
+        }
+      },
+    )
+  }
+
+  val activePrnTarget = prnReminderTarget
+  if (activePrnTarget != null) {
+    val liveStatus = todayState.allAsNeededStatuses.firstOrNull {
+      it.medication.id == activePrnTarget.medication.id
+    } ?: activePrnTarget
+    PrnReminderDialog(
+      status = liveStatus,
+      onDismiss = { prnReminderTarget = null },
+      onSetReminder = { triggerAtMillis ->
+        if (!container.notificationHelper.hasNotificationPermission()) {
+          requestNotificationPermission()
+        }
+        todayViewModel.schedulePrnReminder(liveStatus.medication, triggerAtMillis)
+        prnReminderTarget = null
+        val clockLabel = DoseIntervalCalculator.formatClockOrDateTime(
+          triggerAtMillis,
+          System.currentTimeMillis(),
+        )
+        scope.launch {
+          snackbarHostState.showSnackbar("Reminder set for ${liveStatus.medication.name} at $clockLabel")
+        }
+      },
+      onCancelReminder = {
+        todayViewModel.cancelPrnReminder(liveStatus.medication.id)
+        container.notificationHelper.cancelAllNotificationsForPrn(liveStatus.medication.id)
+        prnReminderTarget = null
+        scope.launch {
+          snackbarHostState.showSnackbar("Cancelled reminder for ${liveStatus.medication.name}")
         }
       },
     )
@@ -523,58 +602,103 @@ fun MedNoticeApp(
   if (pendingReminderPrompt != null) {
     val prompt = pendingReminderPrompt
     val rotationInfo = todayState.injectionRotationByMedId[prompt.medicationId]
+    val prnDefaultHours = todayState.allAsNeededStatuses
+      .firstOrNull { it.medication.id == prompt.medicationId }
+      ?.medication
+      ?.minIntervalHours
     ReminderActionSheet(
       prompt = prompt,
       rotationInfo = rotationInfo,
+      prnDefaultIntervalHours = prnDefaultHours,
       onDismiss = onClearReminderPrompt,
-      onTake = { chosenSite ->
-        container.reminderScheduler.cancelAllFollowUps(prompt.scheduleId)
-        container.notificationHelper.cancelAllNotificationsForSchedule(prompt.scheduleId)
-        todayViewModel.markScheduledDoseFromPrompt(
-          medicationId = prompt.medicationId,
-          scheduleId = prompt.scheduleId,
-          medicationName = prompt.medicationName,
-          dosage = prompt.dosage,
-          status = DoseStatus.TAKEN,
-          injectionSite = chosenSite,
-        )
-        onClearReminderPrompt()
-        scope.launch {
-          val siteSuffix = if (!chosenSite.isNullOrBlank()) " ($chosenSite)" else ""
-          snackbarHostState.showSnackbar("Marked taken: ${prompt.medicationName}$siteSuffix")
+      onTake = { chosenSite, nextPrnReminderAtMillis ->
+        if (prompt.isPrnReminder) {
+          container.notificationHelper.cancelAllNotificationsForPrn(prompt.medicationId)
+          todayViewModel.takePrnDoseFromPrompt(
+            medicationId = prompt.medicationId,
+            medicationName = prompt.medicationName,
+            dosage = prompt.dosage,
+            injectionSite = chosenSite,
+            nextReminderAtMillis = nextPrnReminderAtMillis,
+          )
+          onClearReminderPrompt()
+          scope.launch {
+            val siteSuffix = if (!chosenSite.isNullOrBlank()) " ($chosenSite)" else ""
+            val reminderSuffix = nextPrnReminderAtMillis?.let {
+              " · Next reminder at ${DoseIntervalCalculator.formatClockOrDateTime(it, System.currentTimeMillis())}"
+            }.orEmpty()
+            snackbarHostState.showSnackbar("Logged ${prompt.medicationName}$siteSuffix$reminderSuffix")
+          }
+        } else {
+          container.reminderScheduler.cancelAllFollowUps(prompt.scheduleId)
+          container.notificationHelper.cancelAllNotificationsForSchedule(prompt.scheduleId)
+          todayViewModel.markScheduledDoseFromPrompt(
+            medicationId = prompt.medicationId,
+            scheduleId = prompt.scheduleId,
+            medicationName = prompt.medicationName,
+            dosage = prompt.dosage,
+            status = DoseStatus.TAKEN,
+            injectionSite = chosenSite,
+          )
+          onClearReminderPrompt()
+          scope.launch {
+            val siteSuffix = if (!chosenSite.isNullOrBlank()) " ($chosenSite)" else ""
+            snackbarHostState.showSnackbar("Marked taken: ${prompt.medicationName}$siteSuffix")
+          }
         }
       },
       onSnooze1Hour = {
-        container.reminderScheduler.cancelRepeatReminder(prompt.scheduleId)
-        container.notificationHelper.cancelAllNotificationsForSchedule(prompt.scheduleId)
-        container.reminderScheduler.scheduleSnooze(
-          medicationId = prompt.medicationId,
-          scheduleId = prompt.scheduleId,
-          medicationName = prompt.medicationName,
-          dosage = prompt.dosage,
-          snoozeMinutes = ReminderReceiver.DEFAULT_SNOOZE_1H_MINUTES,
-          scheduledTimeText = prompt.scheduledTimeText,
-          injectionGuidance = prompt.injectionGuidance,
-          suggestedInjectionSite = prompt.suggestedInjectionSite,
-        )
+        if (prompt.isPrnReminder) {
+          container.notificationHelper.cancelAllNotificationsForPrn(prompt.medicationId)
+          container.repository.snoozePrnReminder(
+            medicationId = prompt.medicationId,
+            medicationName = prompt.medicationName,
+            dosage = prompt.dosage,
+            snoozeMinutes = ReminderReceiver.DEFAULT_SNOOZE_1H_MINUTES,
+            injectionGuidance = prompt.injectionGuidance,
+            suggestedInjectionSite = prompt.suggestedInjectionSite,
+          )
+        } else {
+          container.reminderScheduler.cancelRepeatReminder(prompt.scheduleId)
+          container.notificationHelper.cancelAllNotificationsForSchedule(prompt.scheduleId)
+          container.reminderScheduler.scheduleSnooze(
+            medicationId = prompt.medicationId,
+            scheduleId = prompt.scheduleId,
+            medicationName = prompt.medicationName,
+            dosage = prompt.dosage,
+            snoozeMinutes = ReminderReceiver.DEFAULT_SNOOZE_1H_MINUTES,
+            scheduledTimeText = prompt.scheduledTimeText,
+            injectionGuidance = prompt.injectionGuidance,
+            suggestedInjectionSite = prompt.suggestedInjectionSite,
+          )
+        }
         onClearReminderPrompt()
         scope.launch {
           snackbarHostState.showSnackbar("Snoozed ${prompt.medicationName} for 1 hour")
         }
       },
       onSkip = {
-        container.reminderScheduler.cancelAllFollowUps(prompt.scheduleId)
-        container.notificationHelper.cancelAllNotificationsForSchedule(prompt.scheduleId)
-        todayViewModel.markScheduledDoseFromPrompt(
-          medicationId = prompt.medicationId,
-          scheduleId = prompt.scheduleId,
-          medicationName = prompt.medicationName,
-          dosage = prompt.dosage,
-          status = DoseStatus.SKIPPED,
-        )
-        onClearReminderPrompt()
-        scope.launch {
-          snackbarHostState.showSnackbar("Skipped: ${prompt.medicationName}")
+        if (prompt.isPrnReminder) {
+          container.notificationHelper.cancelAllNotificationsForPrn(prompt.medicationId)
+          todayViewModel.cancelPrnReminder(prompt.medicationId)
+          onClearReminderPrompt()
+          scope.launch {
+            snackbarHostState.showSnackbar("Dismissed reminder: ${prompt.medicationName}")
+          }
+        } else {
+          container.reminderScheduler.cancelAllFollowUps(prompt.scheduleId)
+          container.notificationHelper.cancelAllNotificationsForSchedule(prompt.scheduleId)
+          todayViewModel.markScheduledDoseFromPrompt(
+            medicationId = prompt.medicationId,
+            scheduleId = prompt.scheduleId,
+            medicationName = prompt.medicationName,
+            dosage = prompt.dosage,
+            status = DoseStatus.SKIPPED,
+          )
+          onClearReminderPrompt()
+          scope.launch {
+            snackbarHostState.showSnackbar("Skipped: ${prompt.medicationName}")
+          }
         }
       },
     )

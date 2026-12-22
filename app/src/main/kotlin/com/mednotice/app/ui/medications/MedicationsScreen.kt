@@ -22,13 +22,17 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Medication
+import androidx.compose.material.icons.rounded.NotificationAdd
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Vaccines
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -47,6 +51,7 @@ import com.mednotice.app.data.local.MedicationWithSchedules
 import com.mednotice.app.data.local.ScheduleEntity
 import com.mednotice.app.data.model.MedicationForm
 import com.mednotice.app.data.model.MedicationType
+import com.mednotice.app.domain.AsNeededDoseStatus
 import com.mednotice.app.ui.components.MedTagPalette
 import com.mednotice.app.ui.components.icon
 import com.mednotice.app.ui.theme.MedNoticeTheme
@@ -60,6 +65,7 @@ fun MedicationsScreen(
   onToggleActive: (Long, Boolean) -> Unit,
   onEditMedication: (Long) -> Unit,
   onQuickLogMedication: (MedicationEntity) -> Unit,
+  onManagePrnReminder: (AsNeededDoseStatus) -> Unit = {},
   onAddMedication: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -152,6 +158,9 @@ fun MedicationsScreen(
           onToggleActive = { onToggleActive(item.medWithSchedules.medication.id, it) },
           onEdit = { onEditMedication(item.medWithSchedules.medication.id) },
           onLogNow = { onQuickLogMedication(item.medWithSchedules.medication) },
+          onManagePrnReminder = item.asNeededStatus?.let { status ->
+            { onManagePrnReminder(status) }
+          },
         )
       }
     }
@@ -164,6 +173,7 @@ private fun MedicationCabinetCard(
   onToggleActive: (Boolean) -> Unit,
   onEdit: () -> Unit,
   onLogNow: () -> Unit,
+  onManagePrnReminder: (() -> Unit)? = null,
 ) {
   val med = item.medWithSchedules.medication
   val accentColor = MedTagPalette.colorFor(med.colorTag)
@@ -278,6 +288,38 @@ private fun MedicationCabinetCard(
             }
           }
         }
+        val prnStatus = item.asNeededStatus
+        if (prnStatus != null && prnStatus.hasActiveReminder && prnStatus.activeReminderClockLabel != null) {
+          Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+            modifier = Modifier
+              .fillMaxWidth()
+              .padding(top = 4.dp),
+          ) {
+            Row(
+              modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+              Icon(
+                imageVector = Icons.Rounded.NotificationsActive,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(15.dp),
+              )
+              Text(
+                text = if (prnStatus.isReminderDue) {
+                  "Next dose reminder due now"
+                } else {
+                  "Next dose reminder set for ${prnStatus.activeReminderClockLabel}"
+                },
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+              )
+            }
+          }
+        }
         if (med.instructions.isNotBlank()) {
           Text(
             text = "Note: ${med.instructions}",
@@ -292,6 +334,7 @@ private fun MedicationCabinetCard(
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
       ) {
         FilledTonalButton(
           onClick = onLogNow,
@@ -302,6 +345,34 @@ private fun MedicationCabinetCard(
           Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
           Spacer(modifier = Modifier.width(4.dp))
           Text("Log Dose")
+        }
+        if (onManagePrnReminder != null && med.isActive) {
+          val hasActiveReminder = item.asNeededStatus?.hasActiveReminder == true
+          FilledTonalIconButton(
+            onClick = onManagePrnReminder,
+            colors = if (hasActiveReminder) {
+              IconButtonDefaults.filledTonalIconButtonColors(
+                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.primary,
+              )
+            } else {
+              IconButtonDefaults.filledTonalIconButtonColors()
+            },
+          ) {
+            Icon(
+              imageVector = if (hasActiveReminder) {
+                Icons.Rounded.NotificationsActive
+              } else {
+                Icons.Rounded.NotificationAdd
+              },
+              contentDescription = if (hasActiveReminder) {
+                "Edit or cancel next-dose reminder"
+              } else {
+                "Remind me for next dose"
+              },
+              modifier = Modifier.size(19.dp),
+            )
+          }
         }
         FilledTonalButton(
           onClick = onEdit,
@@ -353,6 +424,30 @@ fun MedicationsScreenPreview() {
       ),
       scheduleSummary = "As needed · Min 6h interval",
       lastTakenSummary = "Last taken 2h 15m ago (3:15 PM)",
+      asNeededStatus = AsNeededDoseStatus(
+        medication = MedicationEntity(
+          id = 2L,
+          name = "Advil (Ibuprofen)",
+          dosage = "200 mg",
+          form = MedicationForm.TABLET,
+          type = MedicationType.AS_NEEDED,
+          minIntervalHours = 6,
+          instructions = "Take with food for headache",
+          colorTag = 1,
+        ),
+        lastTakenAtMillis = 1764623700000L,
+        lastTakenDosage = "200 mg",
+        elapsedLabel = "2h 15m ago",
+        lastTakenClockLabel = "3:15 PM",
+        nextSafeAtMillis = 1764645300000L,
+        nextSafeClockLabel = "9:15 PM",
+        remainingCooldownLabel = "3h 45m",
+        isInCooldown = true,
+        dosesTakenLast24Hours = 1,
+        activeReminderAtMillis = 1764645300000L,
+        activeReminderClockLabel = "9:15 PM",
+        isReminderDue = false,
+      ),
     ),
     MedicationCardItem(
       medWithSchedules = MedicationWithSchedules(

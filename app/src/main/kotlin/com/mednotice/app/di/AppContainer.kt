@@ -5,6 +5,7 @@ import com.mednotice.app.data.local.MedNoticeDatabase
 import com.mednotice.app.data.repository.MedNoticeRepository
 import com.mednotice.app.notifications.AndroidReminderScheduler
 import com.mednotice.app.notifications.NotificationHelper
+import com.mednotice.app.notifications.PrnReminderStore
 import com.mednotice.app.notifications.ReminderScheduler
 import com.mednotice.app.update.AppUpdateManager
 
@@ -19,6 +20,10 @@ class AppContainer(context: Context) {
     NotificationHelper(appContext)
   }
 
+  val prnReminderStore: PrnReminderStore by lazy {
+    PrnReminderStore(appContext)
+  }
+
   val reminderScheduler: ReminderScheduler by lazy {
     AndroidReminderScheduler(appContext)
   }
@@ -28,6 +33,7 @@ class AppContainer(context: Context) {
       database = database,
       dao = database.medNoticeDao(),
       reminderScheduler = reminderScheduler,
+      prnReminderStore = prnReminderStore,
     )
   }
 

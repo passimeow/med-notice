@@ -37,6 +37,7 @@ data class TodayUiState(
   val takenScheduledCount: Int = 0,
   val totalScheduledCount: Int = 0,
   val asNeededStatuses: List<AsNeededDoseStatus> = emptyList(),
+  val allAsNeededStatuses: List<AsNeededDoseStatus> = emptyList(),
   val todayManualLogs: List<DoseLogEntity> = emptyList(),
   val activeMedications: List<MedicationEntity> = emptyList(),
   val injectionRotationByMedId: Map<Long, InjectionRotationInfo> = emptyMap(),
@@ -59,8 +60,9 @@ class TodayViewModel(
   val uiState: StateFlow<TodayUiState> = combine(
     repository.observeAllMedicationsWithSchedules(),
     repository.observeAllDoseLogs(),
+    repository.observePrnReminders(),
     minuteTicker,
-  ) { medsWithSchedules, allLogs, now ->
+  ) { medsWithSchedules, allLogs, prnReminders, now ->
     val today = now.toLocalDate()
     val nowMillis = now.toInstant().toEpochMilli()
     val zoneId = now.zone
@@ -69,9 +71,24 @@ class TodayViewModel(
     val takenCount = scheduled.count { it.state == ScheduledDoseState.TAKEN }
 
     val activeMeds = medsWithSchedules.map { it.medication }.filter { it.isActive }
-    val prnStatuses = activeMeds
+    val allPrnStatuses = activeMeds
       .filter { it.type == MedicationType.AS_NEEDED }
-      .map { med -> DoseIntervalCalculator.computeAsNeededStatus(med, allLogs, nowMillis, zoneId) }
+      .map { med ->
+        DoseIntervalCalculator.computeAsNeededStatus(
+          medication = med,
+          allLogs = allLogs,
+          nowMillis = nowMillis,
+          zoneId = zoneId,
+          activeReminderAtMillis = prnReminders[med.id]?.triggerAtMillis,
+        )
+      }
+    val visibleTodayPrn = allPrnStatuses
+      .filter { it.shouldShowOnToday }
+      .sortedWith(
+        compareByDescending<AsNeededDoseStatus> { it.isReminderDue }
+          .thenByDescending { it.hasActiveReminder }
+          .thenBy { it.activeReminderAtMillis ?: it.nextSafeAtMillis ?: Long.MAX_VALUE }
+      )
 
     val todayManual = allLogs.filter { log ->
       val logDate = Instant.ofEpochMilli(log.takenAtMillis).atZone(zoneId).toLocalDate()
@@ -90,7 +107,8 @@ class TodayViewModel(
       scheduledDoses = scheduled,
       takenScheduledCount = takenCount,
       totalScheduledCount = scheduled.size,
-      asNeededStatuses = prnStatuses,
+      asNeededStatuses = visibleTodayPrn,
+      allAsNeededStatuses = allPrnStatuses,
       todayManualLogs = todayManual,
       activeMedications = activeMeds,
       injectionRotationByMedId = rotationByMedId,
@@ -168,6 +186,7 @@ class TodayViewModel(
     takenAtMillis: Long,
     notes: String,
     injectionSite: String? = null,
+    nextReminderAtMillis: Long? = null,
     onLogged: (Long) -> Unit = {},
   ) {
     viewModelScope.launch {
@@ -177,6 +196,7 @@ class TodayViewModel(
         takenAtMillis = takenAtMillis,
         notes = notes,
         injectionSite = injectionSite,
+        nextReminderAtMillis = nextReminderAtMillis,
       )
       onLogged(logId)
     }
@@ -189,6 +209,7 @@ class TodayViewModel(
     notes: String,
     saveAsNeeded: Boolean,
     minIntervalHours: Int?,
+    nextReminderAtMillis: Long? = null,
     onLogged: (Long) -> Unit = {},
   ) {
     viewModelScope.launch {
@@ -199,8 +220,49 @@ class TodayViewModel(
         notes = notes,
         alsoSaveAsNeeded = saveAsNeeded,
         minIntervalHours = minIntervalHours,
+        nextReminderAtMillis = nextReminderAtMillis,
       )
       onLogged(logId)
+    }
+  }
+
+  fun schedulePrnReminder(
+    medication: MedicationEntity,
+    triggerAtMillis: Long,
+  ) {
+    viewModelScope.launch {
+      repository.schedulePrnReminder(medication, triggerAtMillis)
+    }
+  }
+
+  fun cancelPrnReminder(medicationId: Long) {
+    repository.cancelPrnReminder(medicationId)
+  }
+
+  fun takePrnDoseFromPrompt(
+    medicationId: Long,
+    medicationName: String,
+    dosage: String,
+    injectionSite: String? = null,
+    nextReminderAtMillis: Long? = null,
+  ) {
+    viewModelScope.launch {
+      val med = if (medicationId > 0L) repository.getMedicationById(medicationId) else null
+      if (med != null) {
+        repository.logAsNeededDose(
+          medication = med,
+          dosageOverride = dosage.takeIf { it.isNotBlank() },
+          injectionSite = injectionSite,
+          nextReminderAtMillis = nextReminderAtMillis,
+        )
+      } else if (medicationName.isNotBlank()) {
+        repository.logAdHocManualDose(
+          medicationName = medicationName,
+          dosage = dosage,
+          injectionSite = injectionSite,
+          nextReminderAtMillis = nextReminderAtMillis,
+        )
+      }
     }
   }
 

@@ -18,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccessTime
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -45,11 +46,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.mednotice.app.data.local.MedicationEntity
 import com.mednotice.app.data.model.MedicationForm
+import com.mednotice.app.data.model.MedicationType
 import com.mednotice.app.domain.AsNeededDoseStatus
+import com.mednotice.app.domain.DoseIntervalCalculator
 import com.mednotice.app.domain.InjectionArea
 import com.mednotice.app.domain.InjectionRotationInfo
 import com.mednotice.app.domain.InjectionSide
 import com.mednotice.app.domain.InjectionSiteTracker
+import com.mednotice.app.domain.PrnReminderCalculator
 import com.mednotice.app.domain.ScheduleCalculator
 import com.mednotice.app.ui.theme.MedNoticeColors
 import java.time.Instant
@@ -65,8 +69,8 @@ fun ManualDoseSheet(
   injectionRotationStatuses: Map<Long, InjectionRotationInfo>,
   preselectedMedication: MedicationEntity? = null,
   onDismiss: () -> Unit,
-  onSubmitSaved: (medication: MedicationEntity, dosage: String, takenAtMillis: Long, notes: String, injectionSite: String?) -> Unit,
-  onSubmitAdHoc: (name: String, dosage: String, takenAtMillis: Long, notes: String, saveAsNeeded: Boolean, minIntervalHours: Int?) -> Unit,
+  onSubmitSaved: (medication: MedicationEntity, dosage: String, takenAtMillis: Long, notes: String, injectionSite: String?, nextReminderAtMillis: Long?) -> Unit,
+  onSubmitAdHoc: (name: String, dosage: String, takenAtMillis: Long, notes: String, saveAsNeeded: Boolean, minIntervalHours: Int?, nextReminderAtMillis: Long?) -> Unit,
 ) {
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -76,6 +80,19 @@ fun ManualDoseSheet(
   var notesInput by remember { mutableStateOf("") }
   var saveToAsNeeded by remember { mutableStateOf(true) }
   var selectedIntervalHours by remember { mutableStateOf<Int?>(6) }
+  var remindNextDose by remember(preselectedMedication) { mutableStateOf(false) }
+  // Reminder delay hours: >0 = preset hours, 0 = custom time picker
+  var reminderDelayMode by remember(preselectedMedication) {
+    mutableIntStateOf(
+      preselectedMedication?.minIntervalHours
+        ?.takeIf { it in PrnReminderCalculator.PRESET_DELAY_HOURS }
+        ?: 6
+    )
+  }
+  var customReminderMillis by remember(preselectedMedication) {
+    mutableLongStateOf(System.currentTimeMillis() + 6 * 3_600_000L)
+  }
+  var showReminderTimePicker by remember { mutableStateOf(false) }
 
   val initialRotation = preselectedMedication?.id?.let { injectionRotationStatuses[it] }
   var selectedArea by remember(preselectedMedication, initialRotation) {
@@ -111,6 +128,26 @@ fun ManualDoseSheet(
   val selectedStatus = selectedMed?.id?.let { asNeededStatuses[it] }
   val selectedRotation = selectedMed?.id?.let { injectionRotationStatuses[it] }
   val isSelectedInjectable = selectedMed?.form == MedicationForm.INJECTION
+  val supportsNextDoseReminder = selectedMed == null || selectedMed?.type == MedicationType.AS_NEEDED
+  val resolvedNextReminderMillis = remember(
+    remindNextDose,
+    supportsNextDoseReminder,
+    reminderDelayMode,
+    customReminderMillis,
+    resolvedTakenAtMillis,
+  ) {
+    if (!remindNextDose || !supportsNextDoseReminder) {
+      null
+    } else if (reminderDelayMode == 0) {
+      customReminderMillis
+    } else {
+      PrnReminderCalculator.computeReminderFromDoseMillis(
+        baseTakenAtMillis = resolvedTakenAtMillis,
+        delayHours = reminderDelayMode,
+        nowMillis = System.currentTimeMillis(),
+      )
+    }
+  }
 
   ModalBottomSheet(
     onDismissRequest = onDismiss,
@@ -152,6 +189,7 @@ fun ManualDoseSheet(
                 customAreaName = ""
                 selectedSide = InjectionSide.LEFT
                 isAreaExpanded = true
+                reminderDelayMode = selectedIntervalHours?.takeIf { it in PrnReminderCalculator.PRESET_DELAY_HOURS } ?: 6
               },
               label = { Text("Custom / One-Off") },
             )
@@ -168,6 +206,7 @@ fun ManualDoseSheet(
                   customAreaName = rot?.customAreaName.orEmpty()
                   selectedSide = rot?.nextRecommendedSide ?: InjectionSide.LEFT
                   isAreaExpanded = rot?.hasExplicitArea != true
+                  reminderDelayMode = med.minIntervalHours?.takeIf { it in PrnReminderCalculator.PRESET_DELAY_HOURS } ?: 6
                 },
                 leadingIcon = if (isSelected) {
                   { Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
@@ -338,21 +377,22 @@ fun ManualDoseSheet(
             ) {
               Column(modifier = Modifier.weight(1f)) {
                 Text(
-                  text = "Save to Quick Log list",
+                  text = "Save as As-Needed (PRN) medication",
                   style = MaterialTheme.typography.titleSmall,
                 )
                 Text(
-                  text = "Enables 1-tap logging & last-taken tracking on Today",
+                  text = "Keeps it in Medications & shows on Today during cooldown or reminders",
                   style = MaterialTheme.typography.bodyMedium,
                   color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
               }
               Switch(
-                checked = saveToAsNeeded,
+                checked = saveToAsNeeded || remindNextDose,
                 onCheckedChange = { saveToAsNeeded = it },
+                enabled = !remindNextDose,
               )
             }
-            if (saveToAsNeeded) {
+            if (saveToAsNeeded || remindNextDose) {
               Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
                   text = "Minimum hours between doses (optional)",
@@ -367,11 +407,110 @@ fun ManualDoseSheet(
                   options.forEach { hours ->
                     FilterChip(
                       selected = selectedIntervalHours == hours,
-                      onClick = { selectedIntervalHours = hours },
+                      onClick = {
+                        selectedIntervalHours = hours
+                        if (hours != null && hours in PrnReminderCalculator.PRESET_DELAY_HOURS) {
+                          reminderDelayMode = hours
+                        }
+                      },
                       label = { Text(hours?.let { "${it}h" } ?: "None") },
                     )
                   }
                 }
+              }
+            }
+          }
+        }
+      }
+
+      if (supportsNextDoseReminder) {
+        Surface(
+          shape = RoundedCornerShape(14.dp),
+          color = if (remindNextDose) {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+          } else {
+            MaterialTheme.colorScheme.surfaceContainerLow
+          },
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+          ) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Row(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                Icon(
+                  imageVector = Icons.Rounded.NotificationsActive,
+                  contentDescription = null,
+                  tint = if (remindNextDose) {
+                    MaterialTheme.colorScheme.primary
+                  } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                  },
+                  modifier = Modifier.size(20.dp),
+                )
+                Column {
+                  Text(
+                    text = "Remind me for next dose",
+                    style = MaterialTheme.typography.titleSmall,
+                  )
+                  Text(
+                    text = if (remindNextDose && resolvedNextReminderMillis != null) {
+                      "Notification at ${DoseIntervalCalculator.formatClockOrDateTime(resolvedNextReminderMillis, System.currentTimeMillis())}"
+                    } else {
+                      "Send a one-off phone & watch alert when it's time again"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (remindNextDose) {
+                      MaterialTheme.colorScheme.primary
+                    } else {
+                      MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                  )
+                }
+              }
+              Switch(
+                checked = remindNextDose,
+                onCheckedChange = { remindNextDose = it },
+              )
+            }
+
+            if (remindNextDose) {
+              FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+              ) {
+                PrnReminderCalculator.PRESET_DELAY_HOURS.forEach { hours ->
+                  FilterChip(
+                    selected = reminderDelayMode == hours,
+                    onClick = { reminderDelayMode = hours },
+                    label = { Text("In ${hours}h") },
+                  )
+                }
+                FilterChip(
+                  selected = reminderDelayMode == 0,
+                  onClick = { showReminderTimePicker = true },
+                  leadingIcon = {
+                    Icon(Icons.Rounded.AccessTime, contentDescription = null, modifier = Modifier.size(16.dp))
+                  },
+                  label = {
+                    Text(
+                      if (reminderDelayMode == 0) {
+                        ScheduleCalculator.formatTimeMillis(customReminderMillis)
+                      } else {
+                        "Pick time"
+                      }
+                    )
+                  },
+                )
               }
             }
           }
@@ -391,15 +530,24 @@ fun ManualDoseSheet(
             } else {
               null
             }
-            onSubmitSaved(med, dosageInput.trim(), resolvedTakenAtMillis, notesInput.trim(), resolvedSite)
+            onSubmitSaved(
+              med,
+              dosageInput.trim(),
+              resolvedTakenAtMillis,
+              notesInput.trim(),
+              resolvedSite,
+              resolvedNextReminderMillis,
+            )
           } else {
+            val effectiveSave = saveToAsNeeded || remindNextDose
             onSubmitAdHoc(
               nameInput.trim(),
               dosageInput.trim(),
               resolvedTakenAtMillis,
               notesInput.trim(),
-              saveToAsNeeded,
-              if (saveToAsNeeded) selectedIntervalHours else null,
+              effectiveSave,
+              if (effectiveSave) selectedIntervalHours else null,
+              resolvedNextReminderMillis,
             )
           }
         },
@@ -410,7 +558,11 @@ fun ManualDoseSheet(
         shape = RoundedCornerShape(14.dp),
       ) {
         Text(
-          text = "Save Dose Log",
+          text = if (remindNextDose && supportsNextDoseReminder) {
+            "Save Dose & Set Reminder"
+          } else {
+            "Save Dose Log"
+          },
           style = MaterialTheme.typography.labelLarge,
         )
       }
@@ -445,6 +597,39 @@ fun ManualDoseSheet(
       },
       dismissButton = {
         TextButton(onClick = { showTimePicker = false }) {
+          Text("Cancel")
+        }
+      },
+    )
+  }
+
+  if (showReminderTimePicker) {
+    val initialTime = Instant.ofEpochMilli(customReminderMillis).atZone(ZoneId.systemDefault()).toLocalTime()
+    val pickerState = rememberTimePickerState(
+      initialHour = initialTime.hour,
+      initialMinute = initialTime.minute,
+    )
+    AlertDialog(
+      onDismissRequest = { showReminderTimePicker = false },
+      title = { Text("Next dose reminder time") },
+      text = { TimePicker(state = pickerState) },
+      confirmButton = {
+        TextButton(
+          onClick = {
+            customReminderMillis = PrnReminderCalculator.computeNextClockTimeMillis(
+              hour = pickerState.hour,
+              minute = pickerState.minute,
+              nowMillis = System.currentTimeMillis(),
+            )
+            reminderDelayMode = 0
+            showReminderTimePicker = false
+          },
+        ) {
+          Text("Set time")
+        }
+      },
+      dismissButton = {
+        TextButton(onClick = { showReminderTimePicker = false }) {
           Text("Cancel")
         }
       },

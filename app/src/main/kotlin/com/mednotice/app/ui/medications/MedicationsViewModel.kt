@@ -8,6 +8,7 @@ import com.mednotice.app.data.model.DaysOfWeekMask
 import com.mednotice.app.data.model.DoseStatus
 import com.mednotice.app.data.model.MedicationType
 import com.mednotice.app.data.repository.MedNoticeRepository
+import com.mednotice.app.domain.AsNeededDoseStatus
 import com.mednotice.app.domain.DoseIntervalCalculator
 import com.mednotice.app.domain.InjectionSiteTracker
 import com.mednotice.app.domain.ScheduleCalculator
@@ -29,6 +30,7 @@ data class MedicationCardItem(
   val scheduleSummary: String,
   val lastTakenSummary: String,
   val injectionSiteSummary: String? = null,
+  val asNeededStatus: AsNeededDoseStatus? = null,
 )
 
 data class MedicationsUiState(
@@ -47,8 +49,9 @@ class MedicationsViewModel(
   val uiState: StateFlow<MedicationsUiState> = combine(
     repository.observeAllMedicationsWithSchedules(),
     repository.observeAllDoseLogs(),
+    repository.observePrnReminders(),
     filterFlow,
-  ) { meds, logs, filter ->
+  ) { meds, logs, prnReminders, filter ->
     val nowMillis = System.currentTimeMillis()
     val filtered = meds.filter { item ->
       when (filter) {
@@ -104,11 +107,23 @@ class MedicationsViewModel(
         listOfNotNull(configText, statusText).distinct().joinToString(" · ").takeIf { it.isNotBlank() }
       }
 
+      val asNeededStatus = if (med.type == MedicationType.AS_NEEDED) {
+        DoseIntervalCalculator.computeAsNeededStatus(
+          medication = med,
+          allLogs = logs,
+          nowMillis = nowMillis,
+          activeReminderAtMillis = prnReminders[med.id]?.triggerAtMillis,
+        )
+      } else {
+        null
+      }
+
       MedicationCardItem(
         medWithSchedules = item,
         scheduleSummary = scheduleSummary,
         lastTakenSummary = lastTakenSummary,
         injectionSiteSummary = injectionSiteSummary,
+        asNeededStatus = asNeededStatus,
       )
     }
 

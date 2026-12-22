@@ -2,6 +2,7 @@ package com.mednotice.app.ui.today
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,6 +28,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Medication
+import androidx.compose.material.icons.rounded.NotificationAdd
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.Schedule
@@ -43,6 +45,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -104,6 +107,7 @@ fun TodayScreen(
   onMarkScheduledDose: (TodayScheduledDose, DoseStatus, String?) -> Unit,
   onUndoScheduledDose: (TodayScheduledDose) -> Unit,
   onQuickLogAsNeeded: (MedicationEntity, String?) -> Unit,
+  onManagePrnReminder: (AsNeededDoseStatus) -> Unit = {},
   onOpenManualSheet: (MedicationEntity?) -> Unit,
   onAddMedication: (MedicationType) -> Unit,
   onLoadSampleData: () -> Unit,
@@ -221,13 +225,13 @@ fun TodayScreen(
           )
         }
 
-        // Quick Log · As-Needed (PRN) Section
+        // Active As-Needed (PRN) Section — only shown while a PRN med has an active reminder or cooldown
         if (uiState.asNeededStatuses.isNotEmpty()) {
           item(key = "header_prn") {
             SectionHeader(
-              title = "Quick Log · As-Needed",
-              actionLabel = "Add PRN",
-              onAction = { onAddMedication(MedicationType.AS_NEEDED) },
+              title = "Active As-Needed",
+              actionLabel = "Log Dose",
+              onAction = { onOpenManualSheet(null) },
             )
           }
 
@@ -247,6 +251,7 @@ fun TodayScreen(
                 }
               },
               onLogWithDetails = { onOpenManualSheet(status.medication) },
+              onManageReminder = { onManagePrnReminder(status) },
             )
           }
         }
@@ -563,12 +568,20 @@ private fun AsNeededQuickCard(
   status: AsNeededDoseStatus,
   onQuickTake: () -> Unit,
   onLogWithDetails: () -> Unit,
+  onManageReminder: () -> Unit,
 ) {
   val accentColor = MedTagPalette.colorFor(status.medication.colorTag)
   Surface(
     shape = RoundedCornerShape(18.dp),
     color = MaterialTheme.colorScheme.surfaceContainerLowest,
-    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
+    border = BorderStroke(
+      width = if (status.isReminderDue) 1.5.dp else 1.dp,
+      color = if (status.isReminderDue) {
+        MaterialTheme.colorScheme.primary
+      } else {
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+      },
+    ),
     modifier = Modifier.fillMaxWidth(),
   ) {
     Column(
@@ -578,7 +591,7 @@ private fun AsNeededQuickCard(
       Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
       ) {
         Box(
           modifier = Modifier
@@ -620,30 +633,57 @@ private fun AsNeededQuickCard(
         }
 
         FilledTonalIconButton(
+          onClick = onManageReminder,
+          modifier = Modifier.size(38.dp),
+          colors = if (status.hasActiveReminder) {
+            IconButtonDefaults.filledTonalIconButtonColors(
+              containerColor = MaterialTheme.colorScheme.primaryContainer,
+              contentColor = MaterialTheme.colorScheme.primary,
+            )
+          } else {
+            IconButtonDefaults.filledTonalIconButtonColors()
+          },
+        ) {
+          Icon(
+            imageVector = if (status.hasActiveReminder) {
+              Icons.Rounded.NotificationsActive
+            } else {
+              Icons.Rounded.NotificationAdd
+            },
+            contentDescription = if (status.hasActiveReminder) {
+              "Edit or cancel next-dose reminder"
+            } else {
+              "Remind me for next dose"
+            },
+            modifier = Modifier.size(19.dp),
+          )
+        }
+
+        FilledTonalIconButton(
           onClick = onLogWithDetails,
-          modifier = Modifier.size(40.dp),
+          modifier = Modifier.size(38.dp),
         ) {
           Icon(
             imageVector = Icons.Rounded.AccessTime,
             contentDescription = "Log earlier time or add note",
-            modifier = Modifier.size(20.dp),
+            modifier = Modifier.size(19.dp),
           )
         }
 
         Button(
           onClick = onQuickTake,
           shape = RoundedCornerShape(12.dp),
-          contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+          contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
           colors = ButtonDefaults.buttonColors(
-            containerColor = if (status.isInCooldown) {
-              MaterialTheme.colorScheme.secondaryContainer
-            } else {
-              MaterialTheme.colorScheme.tertiary
+            containerColor = when {
+              status.isReminderDue -> MaterialTheme.colorScheme.primary
+              status.isInCooldown -> MaterialTheme.colorScheme.secondaryContainer
+              else -> MaterialTheme.colorScheme.tertiary
             },
-            contentColor = if (status.isInCooldown) {
-              MaterialTheme.colorScheme.onSecondaryContainer
-            } else {
-              MaterialTheme.colorScheme.onTertiary
+            contentColor = when {
+              status.isReminderDue -> MaterialTheme.colorScheme.onPrimary
+              status.isInCooldown -> MaterialTheme.colorScheme.onSecondaryContainer
+              else -> MaterialTheme.colorScheme.onTertiary
             },
           ),
         ) {
@@ -657,7 +697,7 @@ private fun AsNeededQuickCard(
         }
       }
 
-      // Last-taken & Next-safe-dose status footer strip
+      // Last-taken & active reminder / cooldown status footer strip
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -678,18 +718,42 @@ private fun AsNeededQuickCard(
           modifier = Modifier.weight(1f),
         )
 
-        if (status.isInCooldown && status.nextSafeClockLabel != null) {
-          StatusPill(
-            text = "Next at ${status.nextSafeClockLabel}",
-            containerColor = MedNoticeColors.extended.warningContainer,
-            contentColor = MedNoticeColors.extended.onWarningContainer,
-          )
-        } else if (status.lastTakenAtMillis != null && status.medication.minIntervalHours != null) {
-          StatusPill(
-            text = "Ready to take",
-            containerColor = MedNoticeColors.extended.successContainer,
-            contentColor = MedNoticeColors.extended.onSuccessContainer,
-          )
+        if (status.isReminderDue) {
+          Box(
+            modifier = Modifier
+              .clip(RoundedCornerShape(999.dp))
+              .clickable(onClick = onManageReminder),
+          ) {
+            StatusPill(
+              text = "Reminder due",
+              containerColor = MaterialTheme.colorScheme.primary,
+              contentColor = MaterialTheme.colorScheme.onPrimary,
+            )
+          }
+        } else if (status.hasActiveReminder && status.activeReminderClockLabel != null) {
+          Box(
+            modifier = Modifier
+              .clip(RoundedCornerShape(999.dp))
+              .clickable(onClick = onManageReminder),
+          ) {
+            StatusPill(
+              text = "Remind ${status.activeReminderClockLabel}",
+              containerColor = MaterialTheme.colorScheme.primaryContainer,
+              contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
+          }
+        } else if (status.isInCooldown && status.nextSafeClockLabel != null) {
+          Box(
+            modifier = Modifier
+              .clip(RoundedCornerShape(999.dp))
+              .clickable(onClick = onManageReminder),
+          ) {
+            StatusPill(
+              text = "Next at ${status.nextSafeClockLabel}",
+              containerColor = MedNoticeColors.extended.warningContainer,
+              contentColor = MedNoticeColors.extended.onWarningContainer,
+            )
+          }
         }
       }
 
@@ -1230,15 +1294,6 @@ fun TodayScreenPopulatedPreview() {
     minIntervalHours = 6,
     colorTag = 1,
   )
-  val zyrtec = MedicationEntity(
-    id = 5L,
-    name = "Zyrtec",
-    dosage = "10 mg",
-    form = MedicationForm.TABLET,
-    type = MedicationType.AS_NEEDED,
-    minIntervalHours = 24,
-    colorTag = 3,
-  )
 
   val state = TodayUiState(
     isLoading = false,
@@ -1258,18 +1313,9 @@ fun TodayScreenPopulatedPreview() {
         remainingCooldownLabel = "3h 45m",
         isInCooldown = true,
         dosesTakenLast24Hours = 1,
-      ),
-      AsNeededDoseStatus(
-        medication = zyrtec,
-        lastTakenAtMillis = 1764500000000L,
-        lastTakenDosage = "10 mg",
-        elapsedLabel = "Yesterday at 9:00 AM",
-        lastTakenClockLabel = "Yesterday 9:00 AM",
-        nextSafeAtMillis = 1764586400000L,
-        nextSafeClockLabel = "9:00 AM",
-        remainingCooldownLabel = null,
-        isInCooldown = false,
-        dosesTakenLast24Hours = 0,
+        activeReminderAtMillis = 1764645300000L,
+        activeReminderClockLabel = "9:15 PM",
+        isReminderDue = false,
       ),
     ),
     scheduledDoses = listOf(

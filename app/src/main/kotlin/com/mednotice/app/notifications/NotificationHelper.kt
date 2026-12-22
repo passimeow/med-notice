@@ -79,15 +79,24 @@ class NotificationHelper(private val context: Context) {
     injectionGuidance: String? = null,
     suggestedInjectionSite: String? = null,
     repeatCount: Int = 0,
+    isPrnReminder: Boolean = false,
   ) {
     ensureChannelsCreated()
     if (!hasNotificationPermission()) return
 
-    // Clear any prior unread card for this schedule, then post under a fresh notification ID
+    // Clear any prior unread card for this reminder, then post under a fresh notification ID
     // and dismissal ID so both Android heads-up and paired watches alert freshly every 3 min.
-    cancelAllNotificationsForSchedule(scheduleId)
+    if (isPrnReminder) {
+      cancelAllNotificationsForPrn(medicationId)
+    } else {
+      cancelAllNotificationsForSchedule(scheduleId)
+    }
 
-    val notificationId = notificationIdFor(scheduleId, repeatCount)
+    val notificationId = if (isPrnReminder) {
+      prnNotificationIdFor(medicationId, repeatCount)
+    } else {
+      notificationIdFor(scheduleId, repeatCount)
+    }
     val dateKey = ScheduleCalculator.dateKey(LocalDate.now())
     val openAppIntent = Intent(context, MainActivity::class.java).apply {
       flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -97,6 +106,7 @@ class NotificationHelper(private val context: Context) {
       putExtra(ReminderReceiver.EXTRA_MEDICATION_NAME, medicationName)
       putExtra(ReminderReceiver.EXTRA_DOSAGE, dosage)
       putExtra(ReminderReceiver.EXTRA_SCHEDULED_TIME_TEXT, scheduledTimeText)
+      putExtra(ReminderReceiver.EXTRA_IS_PRN_REMINDER, isPrnReminder)
       if (!injectionGuidance.isNullOrBlank()) {
         putExtra(ReminderReceiver.EXTRA_INJECTION_GUIDANCE, injectionGuidance)
       }
@@ -114,7 +124,13 @@ class NotificationHelper(private val context: Context) {
     val title = buildReminderTitle(medicationName, dosage, isSnooze, repeatCount)
     val primaryLine = buildString {
       if (dosage.isNotBlank()) append(dosage)
-      if (scheduledTimeText.isNotBlank()) {
+      if (isPrnReminder) {
+        if (isNotEmpty()) append(" · ")
+        append(
+          if (scheduledTimeText.isNotBlank()) "As-needed reminder ($scheduledTimeText)"
+          else "Next dose reminder"
+        )
+      } else if (scheduledTimeText.isNotBlank()) {
         if (isNotEmpty()) append(" · ")
         append("Scheduled for $scheduledTimeText")
       }
@@ -152,7 +168,11 @@ class NotificationHelper(private val context: Context) {
 
     // Native 3-action notification in exact order: 1. Take, 2. Snooze 1 hr, 3. Skip.
     // Works natively on Android phones AND bridges cleanly to Wear OS and all paired smartwatches.
-    val baseRequestCode = actionBaseRequestCode(scheduleId)
+    val baseRequestCode = if (isPrnReminder) {
+      prnActionBaseRequestCode(medicationId)
+    } else {
+      actionBaseRequestCode(scheduleId)
+    }
     orderedActionSpecs().forEachIndexed { idx, spec ->
       val pendingIntent = buildActionPendingIntent(
         action = spec.action,
@@ -165,6 +185,7 @@ class NotificationHelper(private val context: Context) {
         scheduledTimeText = scheduledTimeText,
         injectionGuidance = injectionGuidance,
         injectionSite = suggestedInjectionSite,
+        isPrnReminder = isPrnReminder,
       )
 
       val actionWearExtender = NotificationCompat.Action.WearableExtender()
@@ -184,10 +205,15 @@ class NotificationHelper(private val context: Context) {
     }
 
     // Bridge metadata for Wear OS (unique dismissal ID per 3-min repeat forces fresh wrist buzz)
+    val dismissalKey = if (isPrnReminder) {
+      prnDismissalIdFor(medicationId, dateKey, repeatCount)
+    } else {
+      dismissalIdFor(scheduleId, dateKey, repeatCount)
+    }
     builder.extend(
       NotificationCompat.WearableExtender()
         .setBridgeTag(WEAR_BRIDGE_TAG)
-        .setDismissalId(dismissalIdFor(scheduleId, dateKey, repeatCount))
+        .setDismissalId(dismissalKey)
         .setContentIntentAvailableOffline(false)
     )
 
@@ -212,6 +238,13 @@ class NotificationHelper(private val context: Context) {
     val manager = NotificationManagerCompat.from(context)
     for (attempt in 0..ReminderReceiver.MAX_REPEAT_ATTEMPTS) {
       manager.cancel(notificationIdFor(scheduleId, attempt))
+    }
+  }
+
+  fun cancelAllNotificationsForPrn(medicationId: Long) {
+    val manager = NotificationManagerCompat.from(context)
+    for (attempt in 0..ReminderReceiver.MAX_REPEAT_ATTEMPTS) {
+      manager.cancel(prnNotificationIdFor(medicationId, attempt))
     }
   }
 
@@ -281,6 +314,7 @@ class NotificationHelper(private val context: Context) {
     scheduledTimeText: String = "",
     injectionGuidance: String? = null,
     injectionSite: String? = null,
+    isPrnReminder: Boolean = false,
   ): PendingIntent {
     val intent = Intent(context, ReminderReceiver::class.java).apply {
       this.action = action
@@ -289,6 +323,7 @@ class NotificationHelper(private val context: Context) {
       putExtra(ReminderReceiver.EXTRA_MEDICATION_NAME, medicationName)
       putExtra(ReminderReceiver.EXTRA_DOSAGE, dosage)
       putExtra(ReminderReceiver.EXTRA_NOTIFICATION_ID, notificationId)
+      putExtra(ReminderReceiver.EXTRA_IS_PRN_REMINDER, isPrnReminder)
       if (scheduledTimeText.isNotBlank()) {
         putExtra(ReminderReceiver.EXTRA_SCHEDULED_TIME_TEXT, scheduledTimeText)
       }
@@ -357,8 +392,16 @@ class NotificationHelper(private val context: Context) {
       return base + (repeatCount.coerceAtLeast(0) % 50)
     }
 
+    fun prnNotificationIdFor(medicationId: Long, repeatCount: Int = 0): Int {
+      val base = PRN_NOTIFICATION_ID_BASE + ((medicationId.coerceAtLeast(0L) % 2_500L).toInt() + 1) * 100
+      return base + (repeatCount.coerceAtLeast(0) % 50)
+    }
+
     private fun actionBaseRequestCode(scheduleId: Long): Int =
       ((scheduleId.coerceAtLeast(0L) % 40_000L).toInt() + 1) * 10
+
+    private fun prnActionBaseRequestCode(medicationId: Long): Int =
+      PRN_ACTION_CODE_BASE + ((medicationId.coerceAtLeast(0L) % 40_000L).toInt() + 1) * 10
 
     fun dismissalIdFor(scheduleId: Long, dateKey: String, repeatCount: Int = 0): String =
       if (repeatCount <= 0) {
@@ -366,5 +409,15 @@ class NotificationHelper(private val context: Context) {
       } else {
         "med_notice_${scheduleId}_${dateKey}_r$repeatCount"
       }
+
+    fun prnDismissalIdFor(medicationId: Long, dateKey: String, repeatCount: Int = 0): String =
+      if (repeatCount <= 0) {
+        "med_notice_prn_${medicationId}_$dateKey"
+      } else {
+        "med_notice_prn_${medicationId}_${dateKey}_r$repeatCount"
+      }
+
+    private const val PRN_NOTIFICATION_ID_BASE = 600_000
+    private const val PRN_ACTION_CODE_BASE = 3_200_000
   }
 }

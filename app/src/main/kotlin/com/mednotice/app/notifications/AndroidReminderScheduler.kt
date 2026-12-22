@@ -10,6 +10,7 @@ import com.mednotice.app.data.local.MedicationEntity
 import com.mednotice.app.data.local.MedicationWithSchedules
 import com.mednotice.app.data.local.ScheduleEntity
 import com.mednotice.app.data.model.MedicationType
+import com.mednotice.app.domain.PrnReminderRecord
 import com.mednotice.app.domain.ScheduleCalculator
 import java.time.ZonedDateTime
 
@@ -206,6 +207,140 @@ class AndroidReminderScheduler(
     cancelRepeatReminder(scheduleId)
   }
 
+  override fun schedulePrnReminder(
+    medicationId: Long,
+    medicationName: String,
+    dosage: String,
+    triggerAtMillis: Long,
+    isSnooze: Boolean,
+    injectionGuidance: String?,
+    suggestedInjectionSite: String?,
+  ) {
+    cancelPrnRepeatReminder(medicationId)
+    val safeTriggerAt = triggerAtMillis.coerceAtLeast(System.currentTimeMillis() + 5_000L)
+    val timeText = ScheduleCalculator.formatTimeMillis(safeTriggerAt)
+    val intent = Intent(context, ReminderReceiver::class.java).apply {
+      action = ReminderReceiver.ACTION_PRN_REMINDER_TRIGGER
+      putExtra(ReminderReceiver.EXTRA_MEDICATION_ID, medicationId)
+      putExtra(ReminderReceiver.EXTRA_SCHEDULE_ID, 0L)
+      putExtra(ReminderReceiver.EXTRA_MEDICATION_NAME, medicationName)
+      putExtra(ReminderReceiver.EXTRA_DOSAGE, dosage)
+      putExtra(ReminderReceiver.EXTRA_SCHEDULED_TIME_TEXT, timeText)
+      putExtra(ReminderReceiver.EXTRA_IS_SNOOZE, isSnooze)
+      putExtra(ReminderReceiver.EXTRA_IS_PRN_REMINDER, true)
+      putExtra(ReminderReceiver.EXTRA_REPEAT_COUNT, 0)
+      if (!injectionGuidance.isNullOrBlank()) {
+        putExtra(ReminderReceiver.EXTRA_INJECTION_GUIDANCE, injectionGuidance)
+      }
+      if (!suggestedInjectionSite.isNullOrBlank()) {
+        putExtra(ReminderReceiver.EXTRA_INJECTION_SITE, suggestedInjectionSite)
+      }
+    }
+    val pendingIntent = PendingIntent.getBroadcast(
+      context,
+      requestCodeForPrn(medicationId),
+      intent,
+      PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+    setSafeAlarm(
+      triggerAtMillis = safeTriggerAt,
+      pendingIntent = pendingIntent,
+      useAlarmClockForExactness = true,
+    )
+  }
+
+  override fun schedulePrnRepeatReminder(
+    medicationId: Long,
+    medicationName: String,
+    dosage: String,
+    repeatCount: Int,
+    repeatIntervalMinutes: Int,
+    scheduledTimeText: String,
+    injectionGuidance: String?,
+    suggestedInjectionSite: String?,
+  ) {
+    if (repeatCount > ReminderReceiver.MAX_REPEAT_ATTEMPTS) {
+      cancelPrnRepeatReminder(medicationId)
+      return
+    }
+    val triggerAtMillis = System.currentTimeMillis() + repeatIntervalMinutes * 60_000L
+    val intent = Intent(context, ReminderReceiver::class.java).apply {
+      action = ReminderReceiver.ACTION_REPEAT_TRIGGER
+      putExtra(ReminderReceiver.EXTRA_MEDICATION_ID, medicationId)
+      putExtra(ReminderReceiver.EXTRA_SCHEDULE_ID, 0L)
+      putExtra(ReminderReceiver.EXTRA_MEDICATION_NAME, medicationName)
+      putExtra(ReminderReceiver.EXTRA_DOSAGE, dosage)
+      putExtra(ReminderReceiver.EXTRA_SCHEDULED_TIME_TEXT, scheduledTimeText)
+      putExtra(ReminderReceiver.EXTRA_IS_PRN_REMINDER, true)
+      putExtra(ReminderReceiver.EXTRA_REPEAT_COUNT, repeatCount)
+      if (!injectionGuidance.isNullOrBlank()) {
+        putExtra(ReminderReceiver.EXTRA_INJECTION_GUIDANCE, injectionGuidance)
+      }
+      if (!suggestedInjectionSite.isNullOrBlank()) {
+        putExtra(ReminderReceiver.EXTRA_INJECTION_SITE, suggestedInjectionSite)
+      }
+    }
+    val pendingIntent = PendingIntent.getBroadcast(
+      context,
+      requestCodeForPrnRepeat(medicationId),
+      intent,
+      PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+    setSafeAlarm(
+      triggerAtMillis = triggerAtMillis,
+      pendingIntent = pendingIntent,
+      useAlarmClockForExactness = true,
+    )
+  }
+
+  override fun cancelPrnRepeatReminder(medicationId: Long) {
+    val intent = Intent(context, ReminderReceiver::class.java).apply {
+      action = ReminderReceiver.ACTION_REPEAT_TRIGGER
+    }
+    val pendingIntent = PendingIntent.getBroadcast(
+      context,
+      requestCodeForPrnRepeat(medicationId),
+      intent,
+      PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE,
+    )
+    if (pendingIntent != null) {
+      alarmManager.cancel(pendingIntent)
+      pendingIntent.cancel()
+    }
+  }
+
+  override fun cancelPrnReminder(medicationId: Long) {
+    val intent = Intent(context, ReminderReceiver::class.java).apply {
+      action = ReminderReceiver.ACTION_PRN_REMINDER_TRIGGER
+    }
+    val pendingIntent = PendingIntent.getBroadcast(
+      context,
+      requestCodeForPrn(medicationId),
+      intent,
+      PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE,
+    )
+    if (pendingIntent != null) {
+      alarmManager.cancel(pendingIntent)
+      pendingIntent.cancel()
+    }
+    cancelPrnRepeatReminder(medicationId)
+  }
+
+  override fun reschedulePrnReminders(reminders: List<PrnReminderRecord>) {
+    val now = System.currentTimeMillis()
+    reminders.forEach { record ->
+      if (record.triggerAtMillis > now - 12L * 3_600_000L) {
+        schedulePrnReminder(
+          medicationId = record.medicationId,
+          medicationName = record.medicationName,
+          dosage = record.dosage,
+          triggerAtMillis = record.triggerAtMillis,
+          isSnooze = false,
+        )
+      }
+    }
+  }
+
   override fun rescheduleAll(medications: List<MedicationWithSchedules>) {
     for (item in medications) {
       for (schedule in item.schedules) {
@@ -260,6 +395,8 @@ class AndroidReminderScheduler(
   companion object {
     private const val SNOOZE_CODE_OFFSET = 500_000
     private const val REPEAT_CODE_OFFSET = 1_000_000
+    private const val PRN_CODE_OFFSET = 2_000_000
+    private const val PRN_REPEAT_CODE_OFFSET = 2_500_000
     private const val ALARM_CLOCK_SHOW_REQUEST_CODE = 9_999
 
     fun requestCodeForSchedule(scheduleId: Long): Int =
@@ -270,5 +407,11 @@ class AndroidReminderScheduler(
 
     fun requestCodeForRepeat(scheduleId: Long): Int =
       REPEAT_CODE_OFFSET + (scheduleId % 400_000L).toInt()
+
+    fun requestCodeForPrn(medicationId: Long): Int =
+      PRN_CODE_OFFSET + (medicationId.coerceAtLeast(0L) % 400_000L).toInt()
+
+    fun requestCodeForPrnRepeat(medicationId: Long): Int =
+      PRN_REPEAT_CODE_OFFSET + (medicationId.coerceAtLeast(0L) % 400_000L).toInt()
   }
 }

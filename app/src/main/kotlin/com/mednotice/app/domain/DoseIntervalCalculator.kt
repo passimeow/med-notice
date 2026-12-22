@@ -20,7 +20,16 @@ data class AsNeededDoseStatus(
   val isInCooldown: Boolean,
   val dosesTakenLast24Hours: Int,
   val injectionRotation: InjectionRotationInfo? = null,
-)
+  val activeReminderAtMillis: Long? = null,
+  val activeReminderClockLabel: String? = null,
+  val isReminderDue: Boolean = false,
+) {
+  val hasActiveReminder: Boolean
+    get() = activeReminderAtMillis != null
+
+  val shouldShowOnToday: Boolean
+    get() = isInCooldown || hasActiveReminder
+}
 
 object DoseIntervalCalculator {
   private const val MINUTE_MS = 60_000L
@@ -98,6 +107,7 @@ object DoseIntervalCalculator {
     allLogs: List<DoseLogEntity>,
     nowMillis: Long,
     zoneId: ZoneId = ZoneId.systemDefault(),
+    activeReminderAtMillis: Long? = null,
   ): AsNeededDoseStatus {
     val matchingTakenLogs = allLogs.filter { log ->
       log.status == DoseStatus.TAKEN && (
@@ -130,6 +140,9 @@ object DoseIntervalCalculator {
       zoneId = zoneId,
     )
 
+    val isReminderDue = activeReminderAtMillis != null && activeReminderAtMillis <= nowMillis
+    val activeReminderClock = activeReminderAtMillis?.let { formatClockOrDateTime(it, nowMillis, zoneId) }
+
     return AsNeededDoseStatus(
       medication = medication,
       lastTakenAtMillis = lastLog?.takenAtMillis,
@@ -142,6 +155,9 @@ object DoseIntervalCalculator {
       isInCooldown = isInCooldown,
       dosesTakenLast24Hours = dosesLast24h,
       injectionRotation = rotationInfo,
+      activeReminderAtMillis = activeReminderAtMillis,
+      activeReminderClockLabel = activeReminderClock,
+      isReminderDue = isReminderDue,
     )
   }
 }

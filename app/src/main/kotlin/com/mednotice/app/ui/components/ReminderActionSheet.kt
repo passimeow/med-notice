@@ -19,6 +19,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Medication
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.Snooze
 import androidx.compose.material.icons.rounded.Vaccines
@@ -30,6 +31,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -42,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.mednotice.app.domain.DoseIntervalCalculator
 import com.mednotice.app.domain.InjectionArea
 import com.mednotice.app.domain.InjectionRotationInfo
 import com.mednotice.app.domain.InjectionSide
@@ -57,6 +60,7 @@ data class PendingReminderPrompt(
   val scheduledTimeText: String,
   val injectionGuidance: String? = null,
   val suggestedInjectionSite: String? = null,
+  val isPrnReminder: Boolean = false,
   val triggerToken: Long = System.currentTimeMillis(),
 )
 
@@ -65,8 +69,9 @@ data class PendingReminderPrompt(
 fun ReminderActionSheet(
   prompt: PendingReminderPrompt,
   rotationInfo: InjectionRotationInfo?,
+  prnDefaultIntervalHours: Int? = null,
   onDismiss: () -> Unit,
-  onTake: (selectedSite: String?) -> Unit,
+  onTake: (selectedSite: String?, nextPrnReminderAtMillis: Long?) -> Unit,
   onSnooze1Hour: () -> Unit,
   onSkip: () -> Unit,
 ) {
@@ -79,6 +84,7 @@ fun ReminderActionSheet(
     ReminderActionSheetContent(
       prompt = prompt,
       rotationInfo = rotationInfo,
+      prnDefaultIntervalHours = prnDefaultIntervalHours,
       onTake = onTake,
       onSnooze1Hour = onSnooze1Hour,
       onSkip = onSkip,
@@ -90,7 +96,8 @@ fun ReminderActionSheet(
 internal fun ReminderActionSheetContent(
   prompt: PendingReminderPrompt,
   rotationInfo: InjectionRotationInfo?,
-  onTake: (selectedSite: String?) -> Unit,
+  prnDefaultIntervalHours: Int? = null,
+  onTake: (selectedSite: String?, nextPrnReminderAtMillis: Long?) -> Unit,
   onSnooze1Hour: () -> Unit,
   onSkip: () -> Unit,
   modifier: Modifier = Modifier,
@@ -114,6 +121,8 @@ internal fun ReminderActionSheetContent(
   var isAreaExpanded by remember(prompt.triggerToken, rotationInfo?.hasExplicitArea) {
     mutableStateOf(rotationInfo?.hasExplicitArea == false && fallbackParsed == null)
   }
+  val repeatIntervalHours = prnDefaultIntervalHours?.takeIf { it > 0 } ?: 6
+  var remindAgainAfterTake by remember(prompt.triggerToken) { mutableStateOf(false) }
 
   val resolvedSite = if (isInjectable) {
     InjectionSiteTracker.formatSite(selectedArea, customAreaName, selectedSide).takeIf { it.isNotBlank() }
@@ -157,7 +166,13 @@ internal fun ReminderActionSheetContent(
         Text(
           text = buildString {
             if (prompt.dosage.isNotBlank()) append(prompt.dosage)
-            if (prompt.scheduledTimeText.isNotBlank()) {
+            if (prompt.isPrnReminder) {
+              if (isNotEmpty()) append(" · ")
+              append(
+                if (prompt.scheduledTimeText.isNotBlank()) "As-needed reminder (${prompt.scheduledTimeText})"
+                else "As-needed reminder"
+              )
+            } else if (prompt.scheduledTimeText.isNotBlank()) {
               if (isNotEmpty()) append(" · ")
               append("Scheduled for ${prompt.scheduledTimeText}")
             }
@@ -193,10 +208,69 @@ internal fun ReminderActionSheetContent(
       )
     }
 
+    if (prompt.isPrnReminder) {
+      val nextTriggerPreview = remember(remindAgainAfterTake, repeatIntervalHours) {
+        val now = System.currentTimeMillis()
+        DoseIntervalCalculator.formatClockOrDateTime(now + repeatIntervalHours * 3_600_000L, now)
+      }
+      Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = if (remindAgainAfterTake) {
+          MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+        } else {
+          MaterialTheme.colorScheme.surfaceContainerLow
+        },
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        Row(
+          modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+          Icon(
+            imageVector = Icons.Rounded.NotificationsActive,
+            contentDescription = null,
+            tint = if (remindAgainAfterTake) {
+              MaterialTheme.colorScheme.primary
+            } else {
+              MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            modifier = Modifier.size(20.dp),
+          )
+          Column(modifier = Modifier.weight(1f)) {
+            Text(
+              text = "Remind me again in ${repeatIntervalHours}h",
+              style = MaterialTheme.typography.titleSmall,
+            )
+            Text(
+              text = if (remindAgainAfterTake) {
+                "Next reminder will fire at $nextTriggerPreview"
+              } else {
+                "Optional follow-up reminder after taking this dose"
+              },
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
+          Switch(
+            checked = remindAgainAfterTake,
+            onCheckedChange = { remindAgainAfterTake = it },
+          )
+        }
+      }
+    }
+
     // Exact 3 ordered options: 1. Take, 2. Snooze 1 hr, 3. Skip
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
       Button(
-        onClick = { onTake(resolvedSite) },
+        onClick = {
+          val nextReminder = if (prompt.isPrnReminder && remindAgainAfterTake) {
+            System.currentTimeMillis() + repeatIntervalHours * 3_600_000L
+          } else {
+            null
+          }
+          onTake(resolvedSite, nextReminder)
+        },
         enabled = !isInjectable || selectedArea != InjectionArea.OTHER || customAreaName.trim().isNotEmpty(),
         modifier = Modifier
           .fillMaxWidth()
@@ -270,7 +344,7 @@ fun ReminderActionSheetPreview() {
           lastInjectedClockLabel = "Dec 9, 7:00 PM",
           nextRecommendedSite = "Right Stomach",
         ),
-        onTake = {},
+        onTake = { _, _ -> },
         onSnooze1Hour = {},
         onSkip = {},
         modifier = Modifier.padding(top = 20.dp),

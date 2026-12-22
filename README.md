@@ -74,10 +74,10 @@
 - **Sticky area selection**: Choose **Arms**, **Legs**, **Stomach**, or **Other** (custom area) once. Med Notice stays on your chosen area when logging while letting you pick **Left** or **Right** side freely (and automatically remembers if you switch areas).
 - **High-visibility site history**: Prominent **LAST APPLIED** and **NEXT SIDE** panels appear directly on the Today screen, dose confirmation dialog, reminder sheet, and reminder notifications—so you never have to guess where your last injection went.
 
-### 1-Tap As-Needed (PRN) & Manual Logging
-- **Instant PRN tracking**: Log medications like Advil or Zyrtec in a single tap right from the Today screen, with live elapsed time since your last dose and rolling 24-hour counts.
-- **Minimum dosing intervals**: Optionally set a minimum wait window (e.g., 6 hours) to see a **"Next at …"** cooldown badge and a safety confirmation prompt before logging early.
-- **Backdated & ad-hoc entries**: Record earlier doses with quick presets (`Now`, `15m ago`, `30m ago`, `1h ago`, `2h ago`, or a custom time picker), add notes, or log one-off medications without cluttering your main cabinet.
+### As-Needed (PRN) Next-Dose Reminders & Manual Logging
+- **Opt-in next-dose reminders**: When logging an as-needed medication like Advil (or via the bell button on any PRN card), toggle **"Remind me for next dose"** using its minimum dosing interval or a custom time—firing full phone & smartwatch notifications (**Take**, **Snooze 1 hr**, **Skip**) with optional chained follow-up reminders.
+- **Clutter-free Today screen**: PRN medications only appear on the Today screen while they have an active cooldown or pending reminder, keeping Today focused on what matters right now while all saved PRN meds remain accessible in **Log Dose** and **Medications**.
+- **Minimum dosing intervals & backdating**: Track elapsed time since your last dose, rolling 24-hour counts, safety cooldown confirmations, quick backdating presets (`Now`, `15m ago`, `30m ago`, `1h ago`, `2h ago`, or custom time), notes, and ad-hoc entries.
 
 ### Condensed History Calendar & Clinical Exports
 - **Monthly calendar view**: See an entire month of adherence at a glance with color-coded day indicators (**Taken**, **Injection**, **Skipped**), monthly totals, and a 1-tap **Today** jump pill.
