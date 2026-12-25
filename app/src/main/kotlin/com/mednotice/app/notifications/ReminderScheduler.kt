@@ -13,7 +13,7 @@ interface ReminderScheduler {
     scheduleId: Long,
     medicationName: String,
     dosage: String,
-    snoozeMinutes: Int = ReminderReceiver.DEFAULT_SNOOZE_1H_MINUTES,
+    snoozeMinutes: Int = ReminderReceiver.DEFAULT_SNOOZE_MINUTES,
     scheduledTimeText: String = "",
     injectionGuidance: String? = null,
     suggestedInjectionSite: String? = null,

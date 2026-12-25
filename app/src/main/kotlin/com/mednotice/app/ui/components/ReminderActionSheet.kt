@@ -72,7 +72,7 @@ fun ReminderActionSheet(
   prnDefaultIntervalHours: Int? = null,
   onDismiss: () -> Unit,
   onTake: (selectedSite: String?, nextPrnReminderAtMillis: Long?) -> Unit,
-  onSnooze1Hour: () -> Unit,
+  onSnooze: () -> Unit,
   onSkip: () -> Unit,
 ) {
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -86,7 +86,7 @@ fun ReminderActionSheet(
       rotationInfo = rotationInfo,
       prnDefaultIntervalHours = prnDefaultIntervalHours,
       onTake = onTake,
-      onSnooze1Hour = onSnooze1Hour,
+      onSnooze = onSnooze,
       onSkip = onSkip,
     )
   }
@@ -98,7 +98,7 @@ internal fun ReminderActionSheetContent(
   rotationInfo: InjectionRotationInfo?,
   prnDefaultIntervalHours: Int? = null,
   onTake: (selectedSite: String?, nextPrnReminderAtMillis: Long?) -> Unit,
-  onSnooze1Hour: () -> Unit,
+  onSnooze: () -> Unit,
   onSkip: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -260,7 +260,7 @@ internal fun ReminderActionSheetContent(
       }
     }
 
-    // Exact 3 ordered options: 1. Take, 2. Snooze 1 hr, 3. Skip
+    // Exact 3 ordered options: 1. Take, 2. Snooze 30 min, 3. Skip
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
       Button(
         onClick = {
@@ -290,7 +290,7 @@ internal fun ReminderActionSheetContent(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
       ) {
         FilledTonalButton(
-          onClick = onSnooze1Hour,
+          onClick = onSnooze,
           modifier = Modifier
             .weight(1f)
             .height(50.dp),
@@ -298,7 +298,7 @@ internal fun ReminderActionSheetContent(
         ) {
           Icon(Icons.Rounded.Snooze, contentDescription = null, modifier = Modifier.size(18.dp))
           Spacer(modifier = Modifier.width(6.dp))
-          Text("Snooze 1 hr", style = MaterialTheme.typography.labelLarge)
+          Text("Snooze 30 min", style = MaterialTheme.typography.labelLarge)
         }
 
         OutlinedButton(
@@ -345,7 +345,7 @@ fun ReminderActionSheetPreview() {
           nextRecommendedSite = "Right Stomach",
         ),
         onTake = { _, _ -> },
-        onSnooze1Hour = {},
+        onSnooze = {},
         onSkip = {},
         modifier = Modifier.padding(top = 20.dp),
       )

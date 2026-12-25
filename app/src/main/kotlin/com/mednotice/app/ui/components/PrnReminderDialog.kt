@@ -201,7 +201,7 @@ internal fun PrnReminderDialogContent(
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
               )
               Text(
-                text = "Sends a phone & watch notification with Take, Snooze 1 hr, and Skip.",
+                text = "Sends a phone & watch notification with Take, Snooze 30 min, and Skip.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
               )

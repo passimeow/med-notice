@@ -166,7 +166,7 @@ class NotificationHelper(private val context: Context) {
       .setAutoCancel(true)
       .setContentIntent(openAppPendingIntent)
 
-    // Native 3-action notification in exact order: 1. Take, 2. Snooze 1 hr, 3. Skip.
+    // Native 3-action notification in exact order: 1. Take, 2. Snooze 30 min, 3. Skip.
     // Works natively on Android phones AND bridges cleanly to Wear OS and all paired smartwatches.
     val baseRequestCode = if (isPrnReminder) {
       prnActionBaseRequestCode(medicationId)
@@ -349,7 +349,7 @@ class NotificationHelper(private val context: Context) {
     const val NOTIFICATION_ID_APP_UPDATE = 900_001
 
     const val ACTION_LABEL_TAKE = "Take"
-    const val ACTION_LABEL_SNOOZE_1H = "Snooze 1 hr"
+    const val ACTION_LABEL_SNOOZE = "Snooze 30 min"
     const val ACTION_LABEL_SKIP = "Skip"
 
     fun orderedActionSpecs(): List<ReminderActionSpec> = listOf(
@@ -360,8 +360,8 @@ class NotificationHelper(private val context: Context) {
         displayInlineOnWatch = true,
       ),
       ReminderActionSpec(
-        action = ReminderReceiver.ACTION_SNOOZE_1H,
-        label = ACTION_LABEL_SNOOZE_1H,
+        action = ReminderReceiver.ACTION_SNOOZE,
+        label = ACTION_LABEL_SNOOZE,
         iconRes = R.drawable.ic_action_snooze_hour,
         displayInlineOnWatch = false,
       ),

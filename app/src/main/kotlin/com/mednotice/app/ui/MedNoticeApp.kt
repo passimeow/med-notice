@@ -374,7 +374,7 @@ fun MedNoticeApp(
                   suggestedInjectionSite = testSite,
                 )
                 scope.launch {
-                  snackbarHostState.showSnackbar("Test reminder sent — repeats every 3 min until you tap Take, Snooze 1 hr, or Skip")
+                  snackbarHostState.showSnackbar("Test reminder sent — repeats every 3 min until you tap Take, Snooze 30 min, or Skip")
                 }
               }
             },
@@ -647,14 +647,14 @@ fun MedNoticeApp(
           }
         }
       },
-      onSnooze1Hour = {
+      onSnooze = {
         if (prompt.isPrnReminder) {
           container.notificationHelper.cancelAllNotificationsForPrn(prompt.medicationId)
           container.repository.snoozePrnReminder(
             medicationId = prompt.medicationId,
             medicationName = prompt.medicationName,
             dosage = prompt.dosage,
-            snoozeMinutes = ReminderReceiver.DEFAULT_SNOOZE_1H_MINUTES,
+            snoozeMinutes = ReminderReceiver.DEFAULT_SNOOZE_MINUTES,
             injectionGuidance = prompt.injectionGuidance,
             suggestedInjectionSite = prompt.suggestedInjectionSite,
           )
@@ -666,7 +666,7 @@ fun MedNoticeApp(
             scheduleId = prompt.scheduleId,
             medicationName = prompt.medicationName,
             dosage = prompt.dosage,
-            snoozeMinutes = ReminderReceiver.DEFAULT_SNOOZE_1H_MINUTES,
+            snoozeMinutes = ReminderReceiver.DEFAULT_SNOOZE_MINUTES,
             scheduledTimeText = prompt.scheduledTimeText,
             injectionGuidance = prompt.injectionGuidance,
             suggestedInjectionSite = prompt.suggestedInjectionSite,
@@ -674,7 +674,7 @@ fun MedNoticeApp(
         }
         onClearReminderPrompt()
         scope.launch {
-          snackbarHostState.showSnackbar("Snoozed ${prompt.medicationName} for 1 hour")
+          snackbarHostState.showSnackbar("Snoozed ${prompt.medicationName} for 30 minutes")
         }
       },
       onSkip = {

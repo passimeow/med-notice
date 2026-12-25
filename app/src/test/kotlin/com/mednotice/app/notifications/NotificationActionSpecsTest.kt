@@ -9,7 +9,7 @@ import org.junit.Test
 class NotificationActionSpecsTest {
 
   @Test
-  fun actionSpecsAreOrderedTakeSnooze1HrSkip() {
+  fun actionSpecsAreOrderedTakeSnooze30MinSkip() {
     val specs = NotificationHelper.orderedActionSpecs()
     assertEquals(3, specs.size)
 
@@ -18,8 +18,8 @@ class NotificationActionSpecsTest {
     assertTrue(specs[0].displayInlineOnWatch)
     assertNotEquals(0, specs[0].iconRes)
 
-    assertEquals(ReminderReceiver.ACTION_SNOOZE_1H, specs[1].action)
-    assertEquals("Snooze 1 hr", specs[1].label)
+    assertEquals(ReminderReceiver.ACTION_SNOOZE, specs[1].action)
+    assertEquals("Snooze 30 min", specs[1].label)
     assertFalse(specs[1].displayInlineOnWatch)
     assertNotEquals(0, specs[1].iconRes)
 
@@ -31,7 +31,7 @@ class NotificationActionSpecsTest {
 
   @Test
   fun snoozeAndRepeatIntervalsMatchConfiguredValues() {
-    assertEquals(60, ReminderReceiver.DEFAULT_SNOOZE_1H_MINUTES)
+    assertEquals(30, ReminderReceiver.DEFAULT_SNOOZE_MINUTES)
     assertEquals(3, ReminderReceiver.DEFAULT_REPEAT_INTERVAL_MINUTES)
     assertEquals(20, ReminderReceiver.MAX_REPEAT_ATTEMPTS)
   }

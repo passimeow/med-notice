@@ -450,7 +450,7 @@ private fun ExactAlarmPermissionBanner(onEnable: () -> Unit) {
           color = MaterialTheme.colorScheme.onSecondaryContainer,
         )
         Text(
-          text = "Allow Alarms & reminders so 3-min follow-ups and 1-hr snoozes fire right on time.",
+          text = "Allow Alarms & reminders so 3-min follow-ups and 30-min snoozes fire right on time.",
           style = MaterialTheme.typography.bodyMedium,
           color = MaterialTheme.colorScheme.onSecondaryContainer,
         )

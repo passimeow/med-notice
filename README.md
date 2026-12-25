@@ -51,7 +51,7 @@
   <tr>
     <td align="center" width="50%">
       <img src="docs/screenshots/reminder-action-sheet.png" alt="Reminder Action Sheet & Injection Site Picker" width="270" /><br />
-      <sub><b>Reminder Quick-Action &amp; Site Rotation Sheet</b><br />Sticky area selector, last-applied callout &amp; Take / Snooze 1 hr / Skip</sub>
+      <sub><b>Reminder Quick-Action &amp; Site Rotation Sheet</b><br />Sticky area selector, last-applied callout &amp; Take / Snooze 30 min / Skip</sub>
     </td>
     <td align="center" width="50%">
       <img src="docs/screenshots/in-app-updater.png" alt="In-App GitHub Updater" width="270" /><br />
@@ -68,14 +68,14 @@
 ### Persistent Reminders & Smartwatch Quick Actions
 - **Flexible scheduling**: Create daily fixed-time schedules or custom day-of-week routines backed by Android's `AlarmManager`, automatically restored after device reboots and timezone changes.
 - **Persistent 3-minute repeat alerts**: If a dose reminder goes unanswered, Med Notice posts a fresh heads-up alert and smartwatch buzz every **3 minutes** until you interact with it.
-- **Native phone & watch actions**: Act directly from the Android notification shade, paired Wear OS watch, or bridged smartwatch in exact order: **Take**, **Snooze 1 hr**, or **Skip**—or tap the notification to open the quick-action sheet.
+- **Native phone & watch actions**: Act directly from the Android notification shade, paired Wear OS watch, or bridged smartwatch in exact order: **Take**, **Snooze 30 min**, or **Skip**—or tap the notification to open the quick-action sheet.
 
 ### Injectable Area & Side Rotation Tracking
 - **Sticky area selection**: Choose **Arms**, **Legs**, **Stomach**, or **Other** (custom area) once. Med Notice stays on your chosen area when logging while letting you pick **Left** or **Right** side freely (and automatically remembers if you switch areas).
 - **High-visibility site history**: Prominent **LAST APPLIED** and **NEXT SIDE** panels appear directly on the Today screen, dose confirmation dialog, reminder sheet, and reminder notifications—so you never have to guess where your last injection went.
 
 ### As-Needed (PRN) Next-Dose Reminders & Manual Logging
-- **Opt-in next-dose reminders**: When logging an as-needed medication like Advil (or via the bell button on any PRN card), toggle **"Remind me for next dose"** using its minimum dosing interval or a custom time—firing full phone & smartwatch notifications (**Take**, **Snooze 1 hr**, **Skip**) with optional chained follow-up reminders.
+- **Opt-in next-dose reminders**: When logging an as-needed medication like Advil (or via the bell button on any PRN card), toggle **"Remind me for next dose"** using its minimum dosing interval or a custom time—firing full phone & smartwatch notifications (**Take**, **Snooze 30 min**, **Skip**) with optional chained follow-up reminders.
 - **Clutter-free Today screen**: PRN medications only appear on the Today screen while they have an active cooldown or pending reminder, keeping Today focused on what matters right now while all saved PRN meds remain accessible in **Log Dose** and **Medications**.
 - **Minimum dosing intervals & backdating**: Track elapsed time since your last dose, rolling 24-hour counts, safety cooldown confirmations, quick backdating presets (`Now`, `15m ago`, `30m ago`, `1h ago`, `2h ago`, or custom time), notes, and ad-hoc entries.
 
