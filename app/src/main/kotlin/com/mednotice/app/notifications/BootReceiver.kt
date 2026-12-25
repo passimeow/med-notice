@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import com.mednotice.app.MedNoticeApplication
+import com.mednotice.app.widget.UpcomingMedsWidgetProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -25,6 +26,7 @@ class BootReceiver : BroadcastReceiver() {
       try {
         app.container.repository.rescheduleAllActiveReminders()
         app.container.appUpdateManager.ensureBackgroundScheduleSynced(forceReschedule = true)
+        UpcomingMedsWidgetProvider.requestRefresh(app)
       } finally {
         pendingResult.finish()
       }

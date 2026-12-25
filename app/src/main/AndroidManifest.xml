@@ -48,6 +48,20 @@
             </intent-filter>
         </receiver>
 
+        <receiver
+            android:name=".widget.UpcomingMedsWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_upcoming_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.mednotice.app.widget.ACTION_TAKE_DOSE" />
+                <action android:name="com.mednotice.app.widget.ACTION_REFRESH" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/upcoming_meds_widget_info" />
+        </receiver>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

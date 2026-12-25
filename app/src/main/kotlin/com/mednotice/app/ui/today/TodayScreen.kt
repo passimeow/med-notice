@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -83,6 +84,8 @@ import com.mednotice.app.domain.ScheduleCalculator
 import com.mednotice.app.domain.ScheduledDoseState
 import com.mednotice.app.domain.TodayScheduledDose
 import com.mednotice.app.ui.components.AppUpdateBanner
+import com.mednotice.app.ui.components.ExpressiveProgressRing
+import com.mednotice.app.ui.components.ExpressiveScallopShape
 import com.mednotice.app.ui.components.InjectionSitePickerDialog
 import com.mednotice.app.ui.components.MedTagPalette
 import com.mednotice.app.ui.components.icon
@@ -123,7 +126,7 @@ fun TodayScreen(
         Column {
           Text(
             text = "Med Notice",
-            style = MaterialTheme.typography.headlineMedium,
+            style = MaterialTheme.typography.headlineLarge,
           )
           if (uiState.dateSubtitle.isNotBlank()) {
             Text(
@@ -490,72 +493,85 @@ private fun DailyProgressHeroCard(
   }
 
   Surface(
-    shape = RoundedCornerShape(22.dp),
+    shape = RoundedCornerShape(28.dp),
     color = MaterialTheme.colorScheme.primary,
     contentColor = MaterialTheme.colorScheme.onPrimary,
     modifier = Modifier.fillMaxWidth(),
   ) {
-    Row(
-      modifier = Modifier.padding(18.dp),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-      Box(contentAlignment = Alignment.Center, modifier = Modifier.size(60.dp)) {
-        CircularProgressIndicator(
-          progress = { progress },
-          modifier = Modifier.size(60.dp),
-          color = MaterialTheme.colorScheme.primaryContainer,
+    Box(modifier = Modifier.fillMaxWidth()) {
+      // Subtle Material 3 Expressive organic scallop motif in the corner
+      Box(
+        modifier = Modifier
+          .align(Alignment.TopEnd)
+          .offset(x = 26.dp, y = (-24).dp)
+          .size(120.dp)
+          .clip(ExpressiveScallopShape(lobes = 8, amplitudeFraction = 0.09f))
+          .background(MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.08f)),
+      )
+
+      Row(
+        modifier = Modifier.padding(20.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(18.dp),
+      ) {
+        ExpressiveProgressRing(
+          progress = progress,
+          isComplete = totalCount > 0 && takenCount == totalCount,
+          indicatorColor = MaterialTheme.colorScheme.primaryContainer,
           trackColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.22f),
-          strokeWidth = 6.dp,
-        )
-        if (totalCount > 0 && takenCount == totalCount) {
-          Icon(
-            imageVector = Icons.Rounded.Check,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onPrimary,
-            modifier = Modifier.size(26.dp),
-          )
-        } else {
+          completeEmblemColor = MaterialTheme.colorScheme.primaryContainer,
+          strokeWidth = 8.dp,
+          modifier = Modifier.size(72.dp),
+        ) {
+          if (totalCount > 0 && takenCount == totalCount) {
+            Icon(
+              imageVector = Icons.Rounded.Check,
+              contentDescription = null,
+              tint = MaterialTheme.colorScheme.onPrimaryContainer,
+              modifier = Modifier.size(30.dp),
+            )
+          } else {
+            Text(
+              text = if (totalCount > 0) "$takenCount/$totalCount" else "PRN",
+              style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+              color = MaterialTheme.colorScheme.onPrimary,
+            )
+          }
+        }
+
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
           Text(
-            text = if (totalCount > 0) "${(progress * 100).toInt()}%" else "PRN",
-            style = MaterialTheme.typography.labelLarge,
+            text = headline,
+            style = MaterialTheme.typography.titleLarge,
             color = MaterialTheme.colorScheme.onPrimary,
           )
-        }
-      }
-
-      Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(
-          text = headline,
-          style = MaterialTheme.typography.titleLarge,
-          color = MaterialTheme.colorScheme.onPrimary,
-        )
-        Text(
-          text = subtitle,
-          style = MaterialTheme.typography.bodyMedium,
-          color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.88f),
-        )
-        Spacer(modifier = Modifier.height(4.dp))
-        Surface(
-          onClick = onQuickManualClick,
-          shape = RoundedCornerShape(10.dp),
-          color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.16f),
-          contentColor = MaterialTheme.colorScheme.onPrimary,
-        ) {
-          Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+          Text(
+            text = subtitle,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.88f),
+          )
+          Spacer(modifier = Modifier.height(6.dp))
+          Surface(
+            onClick = onQuickManualClick,
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.18f),
+            contentColor = MaterialTheme.colorScheme.onPrimary,
           ) {
-            Icon(
-              imageVector = Icons.Rounded.EditNote,
-              contentDescription = null,
-              modifier = Modifier.size(16.dp),
-            )
-            Text(
-              text = "Log custom / earlier dose",
-              style = MaterialTheme.typography.labelMedium,
-            )
+            Row(
+              modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+              Icon(
+                imageVector = Icons.Rounded.EditNote,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+              )
+              Text(
+                text = "Log custom / earlier dose",
+                style = MaterialTheme.typography.labelMedium,
+              )
+            }
           }
         }
       }
@@ -572,20 +588,18 @@ private fun AsNeededQuickCard(
 ) {
   val accentColor = MedTagPalette.colorFor(status.medication.colorTag)
   Surface(
-    shape = RoundedCornerShape(18.dp),
+    shape = RoundedCornerShape(24.dp),
     color = MaterialTheme.colorScheme.surfaceContainerLowest,
-    border = BorderStroke(
-      width = if (status.isReminderDue) 1.5.dp else 1.dp,
-      color = if (status.isReminderDue) {
-        MaterialTheme.colorScheme.primary
-      } else {
-        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
-      },
-    ),
+    border = if (status.isReminderDue) {
+      BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+    } else {
+      null
+    },
+    tonalElevation = 1.dp,
     modifier = Modifier.fillMaxWidth(),
   ) {
     Column(
-      modifier = Modifier.padding(14.dp),
+      modifier = Modifier.padding(16.dp),
       verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
       Row(
@@ -595,9 +609,9 @@ private fun AsNeededQuickCard(
       ) {
         Box(
           modifier = Modifier
-            .size(42.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(accentColor.copy(alpha = 0.14f)),
+            .size(46.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(accentColor.copy(alpha = 0.15f)),
           contentAlignment = Alignment.Center,
         ) {
           Icon(
@@ -672,8 +686,8 @@ private fun AsNeededQuickCard(
 
         Button(
           onClick = onQuickTake,
-          shape = RoundedCornerShape(12.dp),
-          contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+          shape = CircleShape,
+          contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
           colors = ButtonDefaults.buttonColors(
             containerColor = when {
               status.isReminderDue -> MaterialTheme.colorScheme.primary
@@ -778,24 +792,22 @@ private fun ScheduledDoseCard(
   val isDone = dose.state == ScheduledDoseState.TAKEN || dose.state == ScheduledDoseState.SKIPPED
 
   Surface(
-    shape = RoundedCornerShape(18.dp),
+    shape = RoundedCornerShape(24.dp),
     color = if (isDone) {
       MaterialTheme.colorScheme.surfaceContainerLow
     } else {
       MaterialTheme.colorScheme.surfaceContainerLowest
     },
-    border = BorderStroke(
-      width = 1.dp,
-      color = when (dose.state) {
-        ScheduledDoseState.OVERDUE -> MaterialTheme.colorScheme.error.copy(alpha = 0.45f)
-        ScheduledDoseState.DUE -> MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
-        else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
-      },
-    ),
+    border = when (dose.state) {
+      ScheduledDoseState.OVERDUE -> BorderStroke(1.5.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.65f))
+      ScheduledDoseState.DUE -> BorderStroke(2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.75f))
+      else -> null
+    },
+    tonalElevation = if (isDone) 0.dp else 1.dp,
     modifier = Modifier.fillMaxWidth(),
   ) {
     Column(
-      modifier = Modifier.padding(14.dp),
+      modifier = Modifier.padding(16.dp),
       verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
       Row(
@@ -803,16 +815,16 @@ private fun ScheduledDoseCard(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
       ) {
-        // Time Badge Column
+        // Expressive Pill Time Badge
         Surface(
-          shape = RoundedCornerShape(12.dp),
-          color = accentColor.copy(alpha = if (isDone) 0.08f else 0.14f),
+          shape = CircleShape,
+          color = accentColor.copy(alpha = if (isDone) 0.08f else 0.16f),
         ) {
           Text(
             text = dose.formattedTime,
             style = MaterialTheme.typography.labelLarge,
             color = if (isDone) MaterialTheme.colorScheme.onSurfaceVariant else accentColor,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
           )
         }
 
@@ -899,8 +911,8 @@ private fun ScheduledDoseCard(
           Button(
             onClick = onTake,
             modifier = Modifier.weight(1f),
-            shape = RoundedCornerShape(12.dp),
-            contentPadding = PaddingValues(vertical = 8.dp),
+            shape = CircleShape,
+            contentPadding = PaddingValues(vertical = 10.dp),
           ) {
             Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(modifier = Modifier.width(6.dp))
@@ -908,8 +920,8 @@ private fun ScheduledDoseCard(
           }
           OutlinedButton(
             onClick = onSkip,
-            shape = RoundedCornerShape(12.dp),
-            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+            shape = CircleShape,
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
           ) {
             Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(modifier = Modifier.width(4.dp))
@@ -924,9 +936,9 @@ private fun ScheduledDoseCard(
 @Composable
 private fun TodayManualLogRow(log: DoseLogEntity) {
   Surface(
-    shape = RoundedCornerShape(14.dp),
+    shape = RoundedCornerShape(20.dp),
     color = MaterialTheme.colorScheme.surfaceContainerLowest,
-    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+    tonalElevation = 1.dp,
     modifier = Modifier.fillMaxWidth(),
   ) {
     Row(

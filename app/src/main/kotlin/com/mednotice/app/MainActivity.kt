@@ -1,5 +1,6 @@
 package com.mednotice.app
 
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -20,17 +21,23 @@ import kotlinx.coroutines.flow.MutableStateFlow
 class MainActivity : ComponentActivity() {
   private val pendingReminderPrompt = MutableStateFlow<PendingReminderPrompt?>(null)
   private val openUpdateDialogRequest = MutableStateFlow(false)
+  private val openManualLogRequest = MutableStateFlow(false)
+  private val dynamicColorEnabled = MutableStateFlow(false)
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     val container = (application as MedNoticeApplication).container
+    val uiPrefs = applicationContext.getSharedPreferences(UI_PREFS_NAME, Context.MODE_PRIVATE)
+    dynamicColorEnabled.value = uiPrefs.getBoolean(KEY_USE_DYNAMIC_COLOR, false)
     handleLaunchIntent(intent)
 
     enableEdgeToEdge()
     setContent {
-      MedNoticeTheme {
+      val useDynamicColor = dynamicColorEnabled.collectAsStateWithLifecycle().value
+      MedNoticeTheme(dynamicColor = useDynamicColor) {
         val activePrompt = pendingReminderPrompt.collectAsStateWithLifecycle().value
         val shouldOpenUpdateDialog = openUpdateDialogRequest.collectAsStateWithLifecycle().value
+        val shouldOpenManualLog = openManualLogRequest.collectAsStateWithLifecycle().value
         Surface(
           modifier = Modifier.fillMaxSize(),
           color = MaterialTheme.colorScheme.background,
@@ -41,6 +48,13 @@ class MainActivity : ComponentActivity() {
             onClearReminderPrompt = { pendingReminderPrompt.value = null },
             openUpdateDialogSignal = shouldOpenUpdateDialog,
             onConsumedUpdateDialogSignal = { openUpdateDialogRequest.value = false },
+            openManualLogSignal = shouldOpenManualLog,
+            onConsumedManualLogSignal = { openManualLogRequest.value = false },
+            dynamicColorEnabled = useDynamicColor,
+            onToggleDynamicColor = { enabled ->
+              dynamicColorEnabled.value = enabled
+              uiPrefs.edit().putBoolean(KEY_USE_DYNAMIC_COLOR, enabled).apply()
+            },
           )
         }
       }
@@ -78,5 +92,16 @@ class MainActivity : ComponentActivity() {
       openUpdateDialogRequest.value = true
       intent.removeExtra(UpdateCheckReceiver.EXTRA_OPEN_UPDATE_DIALOG)
     }
+
+    if (intent.getBooleanExtra(EXTRA_OPEN_MANUAL_LOG, false)) {
+      openManualLogRequest.value = true
+      intent.removeExtra(EXTRA_OPEN_MANUAL_LOG)
+    }
+  }
+
+  companion object {
+    const val EXTRA_OPEN_MANUAL_LOG = "extra_open_manual_log"
+    private const val UI_PREFS_NAME = "med_notice_ui"
+    private const val KEY_USE_DYNAMIC_COLOR = "use_dynamic_color"
   }
 }

@@ -16,7 +16,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.EditNote
@@ -26,9 +26,9 @@ import androidx.compose.material.icons.rounded.Today
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ShortNavigationBar
+import androidx.compose.material3.ShortNavigationBarItem
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -94,6 +94,10 @@ fun MedNoticeApp(
   onClearReminderPrompt: () -> Unit = {},
   openUpdateDialogSignal: Boolean = false,
   onConsumedUpdateDialogSignal: () -> Unit = {},
+  openManualLogSignal: Boolean = false,
+  onConsumedManualLogSignal: () -> Unit = {},
+  dynamicColorEnabled: Boolean = false,
+  onToggleDynamicColor: (Boolean) -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   val context = LocalContext.current
@@ -142,6 +146,14 @@ fun MedNoticeApp(
     if (openUpdateDialogSignal) {
       showUpdateDialog = true
       onConsumedUpdateDialogSignal()
+    }
+  }
+
+  LaunchedEffect(openManualLogSignal) {
+    if (openManualLogSignal) {
+      manualSheetPreselectedMed = null
+      showManualSheet = true
+      onConsumedManualLogSignal()
     }
   }
 
@@ -268,9 +280,9 @@ fun MedNoticeApp(
               manualSheetPreselectedMed = null
               showManualSheet = true
             },
-            shape = RoundedCornerShape(16.dp),
-            containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary,
+            shape = CircleShape,
+            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
             icon = { Icon(Icons.Rounded.EditNote, contentDescription = null) },
             text = { Text("Log Dose") },
           )
@@ -278,9 +290,9 @@ fun MedNoticeApp(
         BottomTab.MEDICATIONS -> {
           ExtendedFloatingActionButton(
             onClick = { openEditor(medicationId = null, initialType = MedicationType.SCHEDULED) },
-            shape = RoundedCornerShape(16.dp),
-            containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary,
+            shape = CircleShape,
+            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
             icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
             text = { Text("Add Med") },
           )
@@ -288,11 +300,11 @@ fun MedNoticeApp(
       }
     },
     bottomBar = {
-      NavigationBar(
+      ShortNavigationBar(
         containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
       ) {
         BottomTab.entries.forEach { tab ->
-          NavigationBarItem(
+          ShortNavigationBarItem(
             selected = currentTab == tab,
             onClick = { currentTab = tab },
             icon = { Icon(tab.icon, contentDescription = tab.label) },
@@ -596,6 +608,9 @@ fun MedNoticeApp(
         container.appUpdateManager.openReleasePageInBrowser()
       },
       onToggleAutoCheck = container.appUpdateManager::setAutoCheckEnabled,
+      supportsDynamicColor = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
+      dynamicColorEnabled = dynamicColorEnabled,
+      onToggleDynamicColor = onToggleDynamicColor,
     )
   }
 

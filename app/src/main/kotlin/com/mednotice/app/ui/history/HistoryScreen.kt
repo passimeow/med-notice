@@ -63,7 +63,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -75,6 +74,8 @@ import com.mednotice.app.domain.CalendarMonthCell
 import com.mednotice.app.domain.CalendarMonthStats
 import com.mednotice.app.domain.HistoryCalendarCalculator
 import com.mednotice.app.domain.ScheduleCalculator
+import com.mednotice.app.ui.components.ExpressiveConnectedButtonGroup
+import com.mednotice.app.ui.components.ExpressiveSegmentOption
 import com.mednotice.app.ui.theme.MedNoticeColors
 import com.mednotice.app.ui.theme.MedNoticeTheme
 import com.mednotice.app.ui.today.StatusPill
@@ -106,7 +107,7 @@ fun HistoryScreen(
     TopAppBar(
       title = {
         Column {
-          Text("History", style = MaterialTheme.typography.headlineMedium)
+          Text("History", style = MaterialTheme.typography.headlineLarge)
           val dosesLabel = if (uiState.allLogs.size == 1) "1 dose" else "${uiState.allLogs.size} doses"
           val daysLabel = if (uiState.totalLoggedDays == 1) "1 day" else "${uiState.totalLoggedDays} days"
           Text(
@@ -142,8 +143,8 @@ fun HistoryScreen(
         FilledTonalButton(
           onClick = onOpenExport,
           modifier = Modifier.padding(end = 12.dp),
-          shape = RoundedCornerShape(12.dp),
-          contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+          shape = CircleShape,
+          contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
         ) {
           Icon(Icons.Rounded.IosShare, contentDescription = null, modifier = Modifier.size(16.dp))
           Spacer(modifier = Modifier.width(6.dp))
@@ -368,64 +369,22 @@ private fun HistoryViewModeToggle(
   viewMode: HistoryViewMode,
   onViewModeChange: (HistoryViewMode) -> Unit,
 ) {
-  Surface(
-    shape = RoundedCornerShape(12.dp),
-    color = MaterialTheme.colorScheme.surfaceContainerLow,
-    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
-  ) {
-    Row(
-      modifier = Modifier.padding(3.dp),
-      horizontalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-      ViewModeTab(
+  ExpressiveConnectedButtonGroup(
+    options = listOf(
+      ExpressiveSegmentOption(
+        value = HistoryViewMode.CALENDAR,
         label = "Calendar",
         icon = Icons.Rounded.CalendarMonth,
-        selected = viewMode == HistoryViewMode.CALENDAR,
-        onClick = { onViewModeChange(HistoryViewMode.CALENDAR) },
-      )
-      ViewModeTab(
+      ),
+      ExpressiveSegmentOption(
+        value = HistoryViewMode.LIST,
         label = "List",
         icon = Icons.AutoMirrored.Rounded.FormatListBulleted,
-        selected = viewMode == HistoryViewMode.LIST,
-        onClick = { onViewModeChange(HistoryViewMode.LIST) },
-      )
-    }
-  }
-}
-
-@Composable
-private fun ViewModeTab(
-  label: String,
-  icon: ImageVector,
-  selected: Boolean,
-  onClick: () -> Unit,
-) {
-  Surface(
-    shape = RoundedCornerShape(9.dp),
-    color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
-    modifier = Modifier
-      .clip(RoundedCornerShape(9.dp))
-      .clickable(onClick = onClick),
-  ) {
-    Row(
-      modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(5.dp),
-    ) {
-      Icon(
-        imageVector = icon,
-        contentDescription = null,
-        tint = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.size(16.dp),
-      )
-      Text(
-        text = label,
-        style = MaterialTheme.typography.labelLarge,
-        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-        color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-      )
-    }
-  }
+      ),
+    ),
+    selected = viewMode,
+    onSelect = onViewModeChange,
+  )
 }
 
 @Composable
@@ -438,22 +397,14 @@ private fun MedicationFilterCollapseButton(
 ) {
   val hasSelection = !selectedMedication.isNullOrBlank()
   Surface(
-    shape = RoundedCornerShape(12.dp),
+    shape = CircleShape,
     color = if (hasSelection) {
       MaterialTheme.colorScheme.primaryContainer
     } else {
-      MaterialTheme.colorScheme.surfaceContainerLow
+      MaterialTheme.colorScheme.surfaceContainerHigh
     },
-    border = BorderStroke(
-      width = 1.dp,
-      color = if (hasSelection) {
-        MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)
-      } else {
-        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
-      },
-    ),
     modifier = modifier
-      .clip(RoundedCornerShape(12.dp))
+      .clip(CircleShape)
       .clickable(onClick = onToggle),
   ) {
     Row(
@@ -646,9 +597,9 @@ private fun HistoryCalendarCard(
   val weeks = remember(cells) { cells.chunked(7) }
 
   Surface(
-    shape = RoundedCornerShape(20.dp),
+    shape = RoundedCornerShape(26.dp),
     color = MaterialTheme.colorScheme.surfaceContainerLowest,
-    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
+    tonalElevation = 1.dp,
     modifier = modifier.fillMaxWidth(),
   ) {
     Column(
@@ -993,9 +944,9 @@ private fun GroupedDayCard(
   modifier: Modifier = Modifier,
 ) {
   Surface(
-    shape = RoundedCornerShape(16.dp),
+    shape = RoundedCornerShape(22.dp),
     color = MaterialTheme.colorScheme.surfaceContainerLowest,
-    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+    tonalElevation = 1.dp,
     modifier = modifier.fillMaxWidth(),
   ) {
     Column {

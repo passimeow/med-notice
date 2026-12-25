@@ -7,7 +7,7 @@
 [![Latest Release](https://img.shields.io/github/v/release/passimeow/med-notice?style=for-the-badge&color=006A6A&label=Latest%20APK)](https://github.com/passimeow/med-notice/releases/latest)
 [![Android](https://img.shields.io/badge/Android-8.0%2B%20(API%2026)-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/passimeow/med-notice/releases/latest)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.3-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)](https://kotlinlang.org)
-[![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?style=for-the-badge&logo=jetpackcompose&logoColor=white)](https://developer.android.com/compose)
+[![Jetpack Compose](https://img.shields.io/badge/Material%203-Expressive-4285F4?style=for-the-badge&logo=jetpackcompose&logoColor=white)](https://developer.android.com/compose)
 [![Offline First](https://img.shields.io/badge/Data-100%25%20On--Device-2E7D32?style=for-the-badge)](#privacy--permissions)
 
 [Features](#key-features) •
@@ -50,12 +50,22 @@
 <table>
   <tr>
     <td align="center" width="50%">
+      <img src="docs/screenshots/widget-upcoming-light.png" alt="Upcoming Medications Home Widget (Light)" width="270" /><br />
+      <sub><b>Interactive Home Screen Widget (Light)</b><br />1-tap Take, injection Site quick-launch &amp; + Log pill</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/widget-upcoming-dark.png" alt="Upcoming Medications Home Widget (Dark)" width="270" /><br />
+      <sub><b>Interactive Home Screen Widget (Dark)</b><br />Resizable 2–4 rows with live progress badge</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
       <img src="docs/screenshots/reminder-action-sheet.png" alt="Reminder Action Sheet & Injection Site Picker" width="270" /><br />
       <sub><b>Reminder Quick-Action &amp; Site Rotation Sheet</b><br />Sticky area selector, last-applied callout &amp; Take / Snooze 30 min / Skip</sub>
     </td>
     <td align="center" width="50%">
       <img src="docs/screenshots/in-app-updater.png" alt="In-App GitHub Updater" width="270" /><br />
-      <sub><b>Built-In GitHub Release Updater</b><br />Automatic update alerts, release notes &amp; direct APK install</sub>
+      <sub><b>Built-In GitHub Release Updater</b><br />Automatic update alerts, Material You toggle &amp; direct APK install</sub>
     </td>
   </tr>
 </table>
@@ -64,6 +74,10 @@
 ---
 
 ## Key Features
+
+### Material 3 Expressive Design & Interactive Home Screen Widget
+- **Material 3 Expressive design language**: Bold editorial typography, vibrant signature Teal + Coral/Amber tonal hierarchy (with optional **Material You wallpaper colors** on Android 12+), organic scalloped celebration motifs, spring-morphing connected button groups, full-pill primary actions, and Material 3's compact **Short Navigation Bar**.
+- **Interactive Upcoming Medications widget**: Add a resizable Material 3 Expressive widget to your home screen to view today's upcoming scheduled doses and active PRN reminders, check off doses in 1 tap (**✓ Take**), jump straight into injection site selection (**Site →**), or tap **+ Log** to record an as-needed dose instantly.
 
 ### Persistent Reminders & Smartwatch Quick Actions
 - **Flexible scheduling**: Create daily fixed-time schedules or custom day-of-week routines backed by Android's `AlarmManager`, automatically restored after device reboots and timezone changes.

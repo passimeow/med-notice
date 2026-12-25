@@ -28,6 +28,7 @@ class MedNoticeRepository(
   private val dao: MedNoticeDao,
   private val reminderScheduler: ReminderScheduler,
   private val prnReminderStore: PrnReminderStore,
+  private val onDataChanged: () -> Unit = {},
 ) {
   fun observeAllMedicationsWithSchedules(): Flow<List<MedicationWithSchedules>> =
     dao.observeAllMedicationsWithSchedules()
@@ -48,6 +49,11 @@ class MedNoticeRepository(
 
   suspend fun getDoseLogForScheduleOnDate(scheduleId: Long, dateKey: String): DoseLogEntity? =
     dao.getDoseLogForScheduleOnDate(scheduleId, dateKey)
+
+  suspend fun getAllActiveMedicationsWithSchedules(): List<MedicationWithSchedules> =
+    dao.getAllActiveMedicationsWithSchedules()
+
+  suspend fun getAllDoseLogs(): List<DoseLogEntity> = dao.getAllDoseLogs()
 
   suspend fun getInjectionRotationInfo(medication: MedicationEntity): InjectionRotationInfo? {
     val allLogs = dao.getAllDoseLogs()
@@ -88,6 +94,7 @@ class MedNoticeRepository(
     if (savedMedication.isActive && savedMedication.type == MedicationType.SCHEDULED) {
       savedSchedules.forEach { reminderScheduler.scheduleNextOccurrence(savedMedication, it) }
     }
+    onDataChanged()
     return savedMedication.id
   }
 
@@ -103,6 +110,7 @@ class MedNoticeRepository(
         cancelPrnReminder(medicationId)
       }
     }
+    onDataChanged()
   }
 
   suspend fun deleteMedication(medicationId: Long) {
@@ -110,6 +118,7 @@ class MedNoticeRepository(
     oldSchedules.forEach { reminderScheduler.cancelSchedule(it.id) }
     cancelPrnReminder(medicationId)
     dao.deleteMedicationById(medicationId)
+    onDataChanged()
   }
 
   suspend fun markScheduledDose(
@@ -169,11 +178,13 @@ class MedNoticeRepository(
     if (status == DoseStatus.TAKEN && !cleanSite.isNullOrBlank()) {
       persistSelectedInjectionAreaIfChanged(medicationId, cleanSite)
     }
+    onDataChanged()
     return logId
   }
 
   suspend fun undoScheduledDose(scheduleId: Long, dateKey: String) {
     dao.deleteDoseLogForScheduleOnDate(scheduleId, dateKey)
+    onDataChanged()
   }
 
   suspend fun logAsNeededDose(
@@ -210,6 +221,7 @@ class MedNoticeRepository(
     } else {
       cancelPrnReminder(medication.id)
     }
+    onDataChanged()
     return logId
   }
 
@@ -236,6 +248,7 @@ class MedNoticeRepository(
       injectionGuidance = rotationInfo?.reminderSummaryText(),
       suggestedInjectionSite = rotationInfo?.nextRecommendedSite,
     )
+    onDataChanged()
   }
 
   fun snoozePrnReminder(
@@ -264,11 +277,13 @@ class MedNoticeRepository(
       injectionGuidance = injectionGuidance,
       suggestedInjectionSite = suggestedInjectionSite,
     )
+    onDataChanged()
   }
 
   fun cancelPrnReminder(medicationId: Long) {
     prnReminderStore.remove(medicationId)
     reminderScheduler.cancelPrnReminder(medicationId)
+    onDataChanged()
   }
 
   private suspend fun persistSelectedInjectionAreaIfChanged(medicationId: Long, loggedSite: String) {
@@ -356,12 +371,20 @@ class MedNoticeRepository(
     if (savedMed != null && nextReminderAtMillis != null && nextReminderAtMillis > System.currentTimeMillis()) {
       schedulePrnReminder(savedMed, nextReminderAtMillis)
     }
+    onDataChanged()
     return logId
   }
 
-  suspend fun logDose(log: DoseLogEntity): Long = dao.insertDoseLog(log)
+  suspend fun logDose(log: DoseLogEntity): Long {
+    val id = dao.insertDoseLog(log)
+    onDataChanged()
+    return id
+  }
 
-  suspend fun deleteDoseLog(logId: Long) = dao.deleteDoseLogById(logId)
+  suspend fun deleteDoseLog(logId: Long) {
+    dao.deleteDoseLogById(logId)
+    onDataChanged()
+  }
 
   suspend fun rescheduleAllActiveReminders() {
     val active = dao.getAllActiveMedicationsWithSchedules()

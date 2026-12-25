@@ -214,6 +214,9 @@ fun AppUpdateDialog(
   onOpenInstallPermission: () -> Unit,
   onOpenGitHub: () -> Unit,
   onToggleAutoCheck: (Boolean) -> Unit,
+  supportsDynamicColor: Boolean = false,
+  dynamicColorEnabled: Boolean = false,
+  onToggleDynamicColor: (Boolean) -> Unit = {},
 ) {
   Dialog(
     onDismissRequest = onDismiss,
@@ -229,6 +232,9 @@ fun AppUpdateDialog(
       onOpenInstallPermission = onOpenInstallPermission,
       onOpenGitHub = onOpenGitHub,
       onToggleAutoCheck = onToggleAutoCheck,
+      supportsDynamicColor = supportsDynamicColor,
+      dynamicColorEnabled = dynamicColorEnabled,
+      onToggleDynamicColor = onToggleDynamicColor,
       modifier = Modifier
         .fillMaxWidth()
         .padding(horizontal = 20.dp),
@@ -247,6 +253,9 @@ fun AppUpdateDialogContent(
   onOpenInstallPermission: () -> Unit,
   onOpenGitHub: () -> Unit,
   onToggleAutoCheck: (Boolean) -> Unit,
+  supportsDynamicColor: Boolean = false,
+  dynamicColorEnabled: Boolean = false,
+  onToggleDynamicColor: (Boolean) -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   val extended = MedNoticeColors.extended
@@ -254,7 +263,7 @@ fun AppUpdateDialogContent(
   val downloadState = updateState.downloadState
 
   Surface(
-    shape = RoundedCornerShape(24.dp),
+    shape = RoundedCornerShape(28.dp),
     color = MaterialTheme.colorScheme.surface,
     tonalElevation = 6.dp,
     modifier = modifier,
@@ -749,6 +758,31 @@ fun AppUpdateDialogContent(
           checked = updateState.autoCheckEnabled,
           onCheckedChange = onToggleAutoCheck,
         )
+      }
+
+      if (supportsDynamicColor) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+          Column(modifier = Modifier.weight(1f)) {
+            Text(
+              text = "Wallpaper colors (Material You)",
+              style = MaterialTheme.typography.bodyMedium,
+              fontWeight = FontWeight.Medium,
+            )
+            Text(
+              text = "Adapt Med Notice's palette to match your Android wallpaper.",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
+          Switch(
+            checked = dynamicColorEnabled,
+            onCheckedChange = onToggleDynamicColor,
+          )
+        }
       }
     }
   }

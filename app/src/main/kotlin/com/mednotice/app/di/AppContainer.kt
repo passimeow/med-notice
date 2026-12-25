@@ -8,6 +8,7 @@ import com.mednotice.app.notifications.NotificationHelper
 import com.mednotice.app.notifications.PrnReminderStore
 import com.mednotice.app.notifications.ReminderScheduler
 import com.mednotice.app.update.AppUpdateManager
+import com.mednotice.app.widget.UpcomingMedsWidgetProvider
 
 class AppContainer(context: Context) {
   private val appContext = context.applicationContext
@@ -34,6 +35,7 @@ class AppContainer(context: Context) {
       dao = database.medNoticeDao(),
       reminderScheduler = reminderScheduler,
       prnReminderStore = prnReminderStore,
+      onDataChanged = { UpcomingMedsWidgetProvider.requestRefresh(appContext) },
     )
   }
 

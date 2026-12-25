@@ -1,6 +1,5 @@
 package com.mednotice.app.ui.medications
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -17,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -30,7 +30,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -52,6 +51,8 @@ import com.mednotice.app.data.local.ScheduleEntity
 import com.mednotice.app.data.model.MedicationForm
 import com.mednotice.app.data.model.MedicationType
 import com.mednotice.app.domain.AsNeededDoseStatus
+import com.mednotice.app.ui.components.ExpressiveConnectedButtonGroup
+import com.mednotice.app.ui.components.ExpressiveSegmentOption
 import com.mednotice.app.ui.components.MedTagPalette
 import com.mednotice.app.ui.components.icon
 import com.mednotice.app.ui.theme.MedNoticeTheme
@@ -73,7 +74,7 @@ fun MedicationsScreen(
     TopAppBar(
       title = {
         Column {
-          Text("Medications", style = MaterialTheme.typography.headlineMedium)
+          Text("Medications", style = MaterialTheme.typography.headlineLarge)
           Text(
             text = "${uiState.totalCount} saved in cabinet",
             style = MaterialTheme.typography.bodyMedium,
@@ -86,20 +87,12 @@ fun MedicationsScreen(
       ),
     )
 
-    Row(
-      modifier = Modifier
-        .fillMaxWidth()
-        .padding(horizontal = 16.dp, vertical = 4.dp),
-      horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-      MedFilter.entries.forEach { filter ->
-        FilterChip(
-          selected = uiState.filter == filter,
-          onClick = { onSelectFilter(filter) },
-          label = { Text(filter.label) },
-        )
-      }
-    }
+    ExpressiveConnectedButtonGroup(
+      options = MedFilter.entries.map { ExpressiveSegmentOption(value = it, label = it.label) },
+      selected = uiState.filter,
+      onSelect = onSelectFilter,
+      modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+    )
 
     if (uiState.isLoading) {
       Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -179,19 +172,20 @@ private fun MedicationCabinetCard(
   val accentColor = MedTagPalette.colorFor(med.colorTag)
 
   Surface(
-    shape = RoundedCornerShape(18.dp),
+    shape = RoundedCornerShape(24.dp),
     color = if (med.isActive) {
       MaterialTheme.colorScheme.surfaceContainerLowest
     } else {
       MaterialTheme.colorScheme.surfaceContainerLow
     },
-    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+    tonalElevation = if (med.isActive) 1.dp else 0.dp,
     modifier = Modifier
       .fillMaxWidth()
+      .clip(RoundedCornerShape(24.dp))
       .clickable(onClick = onEdit),
   ) {
     Column(
-      modifier = Modifier.padding(14.dp),
+      modifier = Modifier.padding(16.dp),
       verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
       Row(
@@ -201,9 +195,9 @@ private fun MedicationCabinetCard(
       ) {
         Box(
           modifier = Modifier
-            .size(44.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(accentColor.copy(alpha = if (med.isActive) 0.14f else 0.08f)),
+            .size(46.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(accentColor.copy(alpha = if (med.isActive) 0.16f else 0.08f)),
           contentAlignment = Alignment.Center,
         ) {
           Icon(
@@ -339,7 +333,7 @@ private fun MedicationCabinetCard(
         FilledTonalButton(
           onClick = onLogNow,
           modifier = Modifier.weight(1f),
-          shape = RoundedCornerShape(12.dp),
+          shape = CircleShape,
           contentPadding = PaddingValues(vertical = 8.dp),
         ) {
           Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -376,8 +370,8 @@ private fun MedicationCabinetCard(
         }
         FilledTonalButton(
           onClick = onEdit,
-          shape = RoundedCornerShape(12.dp),
-          contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+          shape = CircleShape,
+          contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
         ) {
           Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
           Spacer(modifier = Modifier.width(4.dp))

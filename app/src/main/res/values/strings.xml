@@ -4,4 +4,6 @@
     <string name="channel_reminders_description">Phone and watch dose reminders repeating every 3 min until you choose Take, Snooze 30 min, or Skip.</string>
     <string name="channel_updates_name">App Updates</string>
     <string name="channel_updates_description">Notifies you when a newer version of Med Notice is published on GitHub.</string>
+    <string name="widget_upcoming_label">Upcoming Medications</string>
+    <string name="widget_upcoming_description">Shows today\'s upcoming scheduled doses and active PRN reminders with 1-tap Take.</string>
 </resources>
