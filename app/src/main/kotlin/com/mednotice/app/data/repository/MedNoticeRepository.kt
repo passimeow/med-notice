@@ -1,6 +1,11 @@
 package com.mednotice.app.data.repository
 
 import androidx.room.withTransaction
+import com.mednotice.app.backup.BackupImportMode
+import com.mednotice.app.backup.BackupImportResult
+import com.mednotice.app.backup.BackupMergeMatcher
+import com.mednotice.app.backup.BackupPreferences
+import com.mednotice.app.backup.MedNoticeBackupPayload
 import com.mednotice.app.data.local.DoseLogEntity
 import com.mednotice.app.data.local.MedNoticeDao
 import com.mednotice.app.data.local.MedNoticeDatabase
@@ -159,11 +164,19 @@ class MedNoticeRepository(
     onDataChanged()
   }
 
-  suspend fun deleteMedication(medicationId: Long) {
+  suspend fun deleteMedication(
+    medicationId: Long,
+    alsoDeleteDoseLogs: Boolean = false,
+  ) {
     val oldSchedules = dao.getSchedulesForMedication(medicationId)
     oldSchedules.forEach { reminderScheduler.cancelSchedule(it.id) }
     cancelPrnReminder(medicationId)
-    dao.deleteMedicationById(medicationId)
+    database.withTransaction {
+      if (alsoDeleteDoseLogs) {
+        dao.deleteDoseLogsForMedication(medicationId)
+      }
+      dao.deleteMedicationById(medicationId)
+    }
     onDataChanged()
   }
 
@@ -430,6 +443,178 @@ class MedNoticeRepository(
   suspend fun deleteDoseLog(logId: Long) {
     dao.deleteDoseLogById(logId)
     onDataChanged()
+  }
+
+  suspend fun exportBackupPayload(
+    appVersionName: String,
+    preferences: BackupPreferences,
+    exportedAtMillis: Long = System.currentTimeMillis(),
+  ): MedNoticeBackupPayload {
+    return database.withTransaction {
+      MedNoticeBackupPayload(
+        appVersionName = appVersionName,
+        exportedAtMillis = exportedAtMillis,
+        medications = dao.getAllMedications(),
+        schedules = dao.getAllSchedules(),
+        doseLogs = dao.getAllDoseLogs(),
+        prnReminders = prnReminderStore.getAll(),
+        preferences = preferences,
+      )
+    }
+  }
+
+  suspend fun importBackupPayload(
+    payload: MedNoticeBackupPayload,
+    mode: BackupImportMode,
+  ): BackupImportResult {
+    // Cancel active alarms cleanly before mutating database tables
+    val priorSchedules = dao.getAllSchedules()
+    priorSchedules.forEach { reminderScheduler.cancelSchedule(it.id) }
+    if (mode == BackupImportMode.REPLACE) {
+      prnReminderStore.getAll().forEach { reminderScheduler.cancelPrnReminder(it.medicationId) }
+    }
+
+    var medicationsAdded = 0
+    var medicationsMatched = 0
+    var schedulesAdded = 0
+    var doseLogsAdded = 0
+    var doseLogsSkippedDuplicates = 0
+    val remappedPrnReminders = mutableListOf<PrnReminderRecord>()
+
+    database.withTransaction {
+      val medIdMap = HashMap<Long, Long>()
+      val scheduleIdMap = HashMap<Long, Long>()
+      val activeMedIds = HashSet<Long>()
+
+      if (mode == BackupImportMode.REPLACE) {
+        dao.deleteAllDoseLogs()
+        dao.deleteAllSchedules()
+        dao.deleteAllMedications()
+
+        for (med in payload.medications) {
+          val normalized = if (med.isArchived) med.copy(id = 0L, isActive = false) else med.copy(id = 0L)
+          val newId = dao.insertMedication(normalized)
+          if (med.id > 0L) medIdMap[med.id] = newId
+          if (normalized.isActive && !normalized.isArchived) activeMedIds.add(newId)
+          medicationsAdded++
+        }
+
+        for (schedule in payload.schedules) {
+          val targetMedId = medIdMap[schedule.medicationId] ?: continue
+          val insertedIds = dao.insertSchedules(listOf(schedule.copy(id = 0L, medicationId = targetMedId)))
+          val newSchedId = insertedIds.firstOrNull() ?: continue
+          if (schedule.id > 0L) scheduleIdMap[schedule.id] = newSchedId
+          schedulesAdded++
+        }
+
+        for (log in payload.doseLogs) {
+          val mappedMedId = log.medicationId?.let { medIdMap[it] }
+          val mappedSchedId = log.scheduleId?.let { scheduleIdMap[it] }
+          dao.insertDoseLog(
+            log.copy(
+              id = 0L,
+              medicationId = mappedMedId,
+              scheduleId = mappedSchedId,
+            )
+          )
+          doseLogsAdded++
+        }
+      } else {
+        // MERGE mode: keep existing records and deduplicate incoming medications, schedules, and logs
+        val existingMeds = dao.getAllMedications()
+        val existingMedByKey = HashMap<BackupMergeMatcher.MedicationKey, MedicationEntity>()
+        existingMeds.forEach { existing ->
+          existingMedByKey.putIfAbsent(BackupMergeMatcher.medicationKey(existing), existing)
+          if (existing.isActive && !existing.isArchived) activeMedIds.add(existing.id)
+        }
+
+        for (med in payload.medications) {
+          val key = BackupMergeMatcher.medicationKey(med)
+          val existing = existingMedByKey[key]
+          if (existing != null) {
+            if (med.id > 0L) medIdMap[med.id] = existing.id
+            medicationsMatched++
+          } else {
+            val normalized = if (med.isArchived) med.copy(id = 0L, isActive = false) else med.copy(id = 0L)
+            val newId = dao.insertMedication(normalized)
+            val persisted = normalized.copy(id = newId)
+            existingMedByKey[key] = persisted
+            if (med.id > 0L) medIdMap[med.id] = newId
+            if (persisted.isActive && !persisted.isArchived) activeMedIds.add(newId)
+            medicationsAdded++
+          }
+        }
+
+        val existingSchedules = dao.getAllSchedules()
+        val existingSchedByKey = HashMap<BackupMergeMatcher.ScheduleKey, ScheduleEntity>()
+        existingSchedules.forEach { existing ->
+          existingSchedByKey.putIfAbsent(BackupMergeMatcher.scheduleKey(existing.medicationId, existing), existing)
+        }
+
+        for (schedule in payload.schedules) {
+          val targetMedId = medIdMap[schedule.medicationId] ?: continue
+          val key = BackupMergeMatcher.scheduleKey(targetMedId, schedule)
+          val existing = existingSchedByKey[key]
+          if (existing != null) {
+            if (schedule.id > 0L) scheduleIdMap[schedule.id] = existing.id
+          } else {
+            val toInsert = schedule.copy(id = 0L, medicationId = targetMedId)
+            val newSchedId = dao.insertSchedules(listOf(toInsert)).firstOrNull() ?: continue
+            existingSchedByKey[key] = toInsert.copy(id = newSchedId)
+            if (schedule.id > 0L) scheduleIdMap[schedule.id] = newSchedId
+            schedulesAdded++
+          }
+        }
+
+        val existingLogKeys = dao.getAllDoseLogs()
+          .map { BackupMergeMatcher.doseLogKey(it) }
+          .toHashSet()
+
+        for (log in payload.doseLogs) {
+          val key = BackupMergeMatcher.doseLogKey(log)
+          if (!existingLogKeys.add(key)) {
+            doseLogsSkippedDuplicates++
+            continue
+          }
+          val mappedMedId = log.medicationId?.let { medIdMap[it] }
+          val mappedSchedId = log.scheduleId?.let { scheduleIdMap[it] }
+          dao.insertDoseLog(
+            log.copy(
+              id = 0L,
+              medicationId = mappedMedId,
+              scheduleId = mappedSchedId,
+            )
+          )
+          doseLogsAdded++
+        }
+      }
+
+      for (prn in payload.prnReminders) {
+        val mappedMedId = medIdMap[prn.medicationId] ?: continue
+        if (mappedMedId in activeMedIds) {
+          remappedPrnReminders += prn.copy(medicationId = mappedMedId)
+        }
+      }
+    }
+
+    if (mode == BackupImportMode.REPLACE) {
+      prnReminderStore.replaceAll(remappedPrnReminders)
+    } else {
+      prnReminderStore.mergeAll(remappedPrnReminders)
+    }
+
+    rescheduleAllActiveReminders()
+    onDataChanged()
+
+    return BackupImportResult(
+      mode = mode,
+      medicationsAdded = medicationsAdded,
+      medicationsMatched = medicationsMatched,
+      schedulesAdded = schedulesAdded,
+      doseLogsAdded = doseLogsAdded,
+      doseLogsSkippedDuplicates = doseLogsSkippedDuplicates,
+      prnRemindersRestored = remappedPrnReminders.size,
+    )
   }
 
   suspend fun rescheduleAllActiveReminders() {

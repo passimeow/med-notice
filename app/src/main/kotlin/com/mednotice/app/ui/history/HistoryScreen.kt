@@ -40,7 +40,10 @@ import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Vaccines
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -98,6 +101,8 @@ fun HistoryScreen(
   onSelectMedicationFilter: (String?) -> Unit,
   onDeleteLog: (DoseLogEntity) -> Unit,
   onOpenExport: () -> Unit,
+  hasAppUpdate: Boolean = false,
+  onOpenSettings: () -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   var isSearchExpanded by remember { mutableStateOf(false) }
@@ -105,6 +110,27 @@ fun HistoryScreen(
 
   Column(modifier = modifier.fillMaxSize()) {
     TopAppBar(
+      navigationIcon = {
+        IconButton(onClick = onOpenSettings) {
+          BadgedBox(
+            badge = {
+              if (hasAppUpdate) {
+                Badge(containerColor = MaterialTheme.colorScheme.error)
+              }
+            },
+          ) {
+            Icon(
+              imageVector = Icons.Rounded.Settings,
+              contentDescription = if (hasAppUpdate) "Settings (app update available)" else "Settings",
+              tint = if (hasAppUpdate) {
+                MaterialTheme.colorScheme.primary
+              } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+              },
+            )
+          }
+        }
+      },
       title = {
         Column {
           Text("History", style = MaterialTheme.typography.headlineLarge)

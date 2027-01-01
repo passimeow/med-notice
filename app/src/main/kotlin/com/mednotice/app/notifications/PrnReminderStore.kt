@@ -37,6 +37,28 @@ class PrnReminderStore(context: Context) {
     }
   }
 
+  fun replaceAll(records: List<PrnReminderRecord>) {
+    val updated = LinkedHashMap<Long, PrnReminderRecord>()
+    records.forEach { updated[it.medicationId] = it }
+    _reminders.value = updated
+    writeToPrefs(updated)
+  }
+
+  fun mergeAll(records: List<PrnReminderRecord>) {
+    if (records.isEmpty()) return
+    _reminders.update { current ->
+      val updated = LinkedHashMap(current)
+      records.forEach { incoming ->
+        val existing = updated[incoming.medicationId]
+        if (existing == null || incoming.triggerAtMillis > existing.triggerAtMillis) {
+          updated[incoming.medicationId] = incoming
+        }
+      }
+      writeToPrefs(updated)
+      updated
+    }
+  }
+
   private fun readFromPrefs(): Map<Long, PrnReminderRecord> {
     val raw = prefs.getString(KEY_RECORDS, "").orEmpty()
     return PrnReminderRecord.decodeAll(raw)

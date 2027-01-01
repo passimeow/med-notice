@@ -67,12 +67,22 @@
 <table>
   <tr>
     <td align="center" width="50%">
-      <img src="docs/screenshots/reminder-action-sheet.png" alt="Reminder Action Sheet & Injection Site Picker" width="270" /><br />
+      <img src="docs/screenshots/settings-menu.png" alt="Settings Menu with App Colors, Backup & Updates" width="230" /><br />
+      <sub><b>Settings Menu (from History Gear)</b><br />App vs Wallpaper colors, Backup &amp; Restore, Archive Manager &amp; Updates</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/backup-import-dialog.png" alt="Import Backup Dialog (Replace or Merge)" width="250" /><br />
+      <sub><b>Private Backup &amp; Restore</b><br />Device storage or personal cloud JSON transfer with Replace or Merge</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/reminder-action-sheet.png" alt="Reminder Action Sheet & Injection Site Picker" width="250" /><br />
       <sub><b>Reminder Quick-Action &amp; Site Rotation Sheet</b><br />Sticky area selector, last-applied callout &amp; Take / Snooze 30 min / Skip</sub>
     </td>
     <td align="center" width="50%">
-      <img src="docs/screenshots/in-app-updater.png" alt="In-App GitHub Updater & Widget Pinning" width="270" /><br />
-      <sub><b>Updater, Material You &amp; 1-Tap Widget Pin</b><br />Automatic GitHub updates, wallpaper palette &amp; Add Widget</sub>
+      <img src="docs/screenshots/archived-manager.png" alt="Archived Medications Manager" width="230" /><br />
+      <sub><b>Archived Medications Manager</b><br />Inspect all archived meds, restore to Active, or delete permanently</sub>
     </td>
   </tr>
 </table>
@@ -108,6 +118,17 @@
 - **Monthly calendar view**: See an entire month of adherence at a glance with color-coded day indicators (**Taken**, **Injection**, **Skipped**), monthly totals, and a 1-tap **Today** jump pill.
 - **Collapsible medication filters & search**: Filter the calendar and timeline using a compact, collapsible **Last Taken** pill strip (whose collapsed state persists across sessions) plus an expandable search bar for medication names, injection sites, and notes.
 - **Doctor Summary & CSV export**: Share or copy a clean plain-text **Doctor Summary** or export a standard **RFC-4180 CSV** file of your dose history via Android's share sheet (`FileProvider`).
+
+### Private Backup & Restore (Device Storage & Personal Cloud)
+- **Full device-to-device transfer**: Export a clean UTF-8 JSON backup containing all Active, Paused, and Archived medications, schedules, injection site rotation rules, full dose history, active PRN reminders, and app preferences.
+- **Device storage & personal cloud only**: Back up and import directly through Android's system file picker (Storage Access Framework) or Share Sheet—supporting on-device storage (`Downloads` / `Documents`) and your own personal cloud apps (**Google Drive**, **OneDrive**, **Dropbox**, **Nextcloud**, etc.) with **zero cloud accounts, zero third-party SDKs, and zero developer servers**.
+- **Choose Replace or Merge on import**: Preview the exact contents of any backup before restoring, then choose **Replace existing data** (clean 1:1 new-device restore) or **Merge with existing data** (keeps existing entries while deduplicating medications, schedules, and dose logs).
+
+### Dedicated Settings Menu & Archived Medications Manager
+- **Quick gear shortcut**: Open **Settings** from the gear icon on the top-left of the **History** tab (badged automatically when an app update is ready).
+- **Broken-out App Colors selector**: Choose visually between **App Colors** (Med Notice's signature Teal & Coral palette) and **Wallpaper** (Android 12+ Material You dynamic colors).
+- **Archived Medications manager**: View every archived medication in one dedicated list with its **Last taken** timestamp and retained dose count, restore any medication back to Active, or permanently delete it from archive (with an optional toggle to also remove or keep its historical dose logs).
+- **Unified App Updates & Widget controls**: Check for GitHub releases, toggle daily update notifications, and pin the **Upcoming Medications** home screen widget in 1 tap right from Settings.
 
 ### Automatic GitHub Release Updates
 - **Stay current effortlessly**: Checks GitHub Releases automatically on launch and once daily in the background, notifying you politely when a newer version is posted.
@@ -152,13 +173,14 @@ All medications, schedules, injection sites, and dose logs are stored **exclusiv
 
 ```text
 app/src/main/kotlin/com/mednotice/app/
+├── backup/         # Zero-dependency JSON backup serializer, schema validator & Replace/Merge matcher
 ├── data/           # Room entities, DAO, non-destructive migrations, repository
 ├── di/             # Lightweight manual dependency container (AppContainer)
 ├── domain/         # Pure Kotlin calculators (schedules, PRN intervals, injection rotation, calendar grid, CSV/summary exporter)
 ├── notifications/  # AlarmManager scheduler, ReminderReceiver, BootReceiver, Wear OS-ready NotificationHelper
 ├── update/         # GitHub Releases API client, semantic version comparator, daily update scheduler, APK downloader/installer
 ├── widget/         # Home screen Upcoming Medications AppWidgetProvider & responsive state builder
-└── ui/             # Jetpack Compose screens (Today, Medications, Add/Edit, History Calendar) & Material 3 dialogs/sheets
+└── ui/             # Jetpack Compose screens (Today, Medications, Add/Edit, History Calendar, Settings, Archived Manager)
 ```
 
 ---

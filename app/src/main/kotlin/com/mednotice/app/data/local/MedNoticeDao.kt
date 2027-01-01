@@ -26,6 +26,12 @@ interface MedNoticeDao {
   @Query("SELECT * FROM medications WHERE isActive = 1 AND isArchived = 0")
   suspend fun getAllActiveMedicationsWithSchedules(): List<MedicationWithSchedules>
 
+  @Query("SELECT * FROM medications ORDER BY id ASC")
+  suspend fun getAllMedications(): List<MedicationEntity>
+
+  @Query("SELECT * FROM schedules ORDER BY id ASC")
+  suspend fun getAllSchedules(): List<ScheduleEntity>
+
   @Query("SELECT * FROM medications WHERE id = :id")
   suspend fun getMedicationById(id: Long): MedicationEntity?
 
@@ -75,6 +81,18 @@ interface MedNoticeDao {
 
   @Query("DELETE FROM dose_logs WHERE id = :logId")
   suspend fun deleteDoseLogById(logId: Long)
+
+  @Query("DELETE FROM dose_logs WHERE medicationId = :medicationId")
+  suspend fun deleteDoseLogsForMedication(medicationId: Long)
+
+  @Query("DELETE FROM dose_logs")
+  suspend fun deleteAllDoseLogs()
+
+  @Query("DELETE FROM schedules")
+  suspend fun deleteAllSchedules()
+
+  @Query("DELETE FROM medications")
+  suspend fun deleteAllMedications()
 
   @Query("DELETE FROM dose_logs WHERE scheduleId = :scheduleId AND scheduledDateKey = :dateKey")
   suspend fun deleteDoseLogForScheduleOnDate(scheduleId: Long, dateKey: String)

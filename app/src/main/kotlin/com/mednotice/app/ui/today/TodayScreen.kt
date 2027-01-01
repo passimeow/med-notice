@@ -33,11 +33,8 @@ import androidx.compose.material.icons.rounded.NotificationAdd
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Vaccines
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -100,7 +97,7 @@ fun TodayScreen(
   uiState: TodayUiState,
   needsNotificationPermission: Boolean,
   needsExactAlarmPermission: Boolean = false,
-  updateState: AppUpdateUiState = AppUpdateUiState(currentVersionName = "2.1"),
+  updateState: AppUpdateUiState = AppUpdateUiState(currentVersionName = "2.2"),
   onRequestNotificationPermission: () -> Unit,
   onRequestExactAlarmPermission: () -> Unit = {},
   onOpenUpdateDialog: () -> Unit = {},
@@ -138,29 +135,6 @@ fun TodayScreen(
         }
       },
       actions = {
-        IconButton(onClick = onOpenUpdateDialog) {
-          BadgedBox(
-            badge = {
-              if (updateState.availableUpdate != null) {
-                Badge(containerColor = MaterialTheme.colorScheme.error)
-              }
-            },
-          ) {
-            Icon(
-              imageVector = Icons.Rounded.SystemUpdate,
-              contentDescription = if (updateState.availableUpdate != null) {
-                "App update available"
-              } else {
-                "Check for app updates"
-              },
-              tint = if (updateState.availableUpdate != null) {
-                MaterialTheme.colorScheme.primary
-              } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-              },
-            )
-          }
-        }
         if (uiState.hasAnyMedications) {
           IconButton(onClick = onSendTestNotification) {
             Icon(

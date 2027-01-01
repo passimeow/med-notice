@@ -48,6 +48,10 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.mednotice.app.backup.BackupImportMode
+import com.mednotice.app.backup.BackupPreferences
+import com.mednotice.app.backup.BackupSerializer
+import com.mednotice.app.backup.MedNoticeBackupPayload
 import com.mednotice.app.data.local.MedicationEntity
 import com.mednotice.app.data.model.DoseStatus
 import com.mednotice.app.data.model.MedicationType
@@ -58,6 +62,7 @@ import com.mednotice.app.domain.ScheduledDoseState
 import com.mednotice.app.notifications.NotificationHelper
 import com.mednotice.app.notifications.ReminderReceiver
 import com.mednotice.app.ui.components.AppUpdateDialog
+import com.mednotice.app.ui.components.BackupImportDialog
 import com.mednotice.app.ui.components.ExportHistorySheet
 import com.mednotice.app.ui.components.ManualDoseSheet
 import com.mednotice.app.ui.components.PendingReminderPrompt
@@ -70,10 +75,16 @@ import com.mednotice.app.ui.medications.AddEditMedicationScreen
 import com.mednotice.app.ui.medications.AddEditMedicationViewModel
 import com.mednotice.app.ui.medications.MedicationsScreen
 import com.mednotice.app.ui.medications.MedicationsViewModel
+import com.mednotice.app.ui.settings.ArchivedMedicationsScreen
+import com.mednotice.app.ui.settings.SettingsScreen
+import com.mednotice.app.ui.settings.SettingsViewModel
 import com.mednotice.app.ui.today.TodayScreen
 import com.mednotice.app.ui.today.TodayViewModel
 import com.mednotice.app.widget.UpcomingMedsWidgetProvider
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
 import java.io.File
 
 private enum class BottomTab(val label: String, val icon: ImageVector) {
@@ -123,15 +134,25 @@ fun MedNoticeApp(
       },
     ),
   )
+  val settingsViewModel: SettingsViewModel = viewModel(
+    factory = SettingsViewModel.factory(container.repository)
+  )
 
   val todayState by todayViewModel.uiState.collectAsStateWithLifecycle()
   val medicationsState by medicationsViewModel.uiState.collectAsStateWithLifecycle()
   val historyState by historyViewModel.uiState.collectAsStateWithLifecycle()
+  val settingsState by settingsViewModel.uiState.collectAsStateWithLifecycle()
   val updateState by container.appUpdateManager.uiState.collectAsStateWithLifecycle()
 
   var currentTab by remember { mutableStateOf(BottomTab.TODAY) }
   var editorTarget by remember { mutableStateOf<EditorTarget?>(null) }
   var editorSessionCounter by remember { mutableStateOf(0) }
+  var showSettingsScreen by remember { mutableStateOf(false) }
+  var showArchivedManager by remember { mutableStateOf(false) }
+  var pendingImportPayload by remember { mutableStateOf<MedNoticeBackupPayload?>(null) }
+  var lastBackupAtMillis by remember(uiPrefs) {
+    mutableStateOf(uiPrefs.getLong("last_backup_at_millis", 0L).takeIf { it > 0L })
+  }
 
   var showManualSheet by remember { mutableStateOf(false) }
   var manualSheetPreselectedMed by remember { mutableStateOf<MedicationEntity?>(null) }
@@ -182,6 +203,63 @@ fun MedNoticeApp(
     }
   }
 
+  val createBackupLauncher = rememberLauncherForActivityResult(
+    contract = ActivityResultContracts.CreateDocument("application/json"),
+  ) { uri ->
+    if (uri == null) return@rememberLauncherForActivityResult
+    scope.launch {
+      val result = runCatching {
+        withContext(Dispatchers.IO) {
+          val payload = container.repository.exportBackupPayload(
+            appVersionName = updateState.currentVersionName,
+            preferences = BackupPreferences(
+              dynamicColorEnabled = dynamicColorEnabled,
+              autoCheckUpdates = updateState.autoCheckEnabled,
+              historyFilterExpanded = historyState.isFilterExpanded,
+            ),
+          )
+          val json = BackupSerializer.encode(payload)
+          val stream = context.contentResolver.openOutputStream(uri, "wt")
+            ?: context.contentResolver.openOutputStream(uri)
+            ?: throw IllegalStateException("Could not open destination file for writing.")
+          stream.use { out ->
+            out.write(json.toByteArray(Charsets.UTF_8))
+            out.flush()
+          }
+          payload
+        }
+      }
+      result.onSuccess { payload ->
+        lastBackupAtMillis = payload.exportedAtMillis
+        uiPrefs.edit().putLong("last_backup_at_millis", payload.exportedAtMillis).apply()
+        val medWord = if (payload.medications.size == 1) "medication" else "medications"
+        val logWord = if (payload.doseLogs.size == 1) "dose log" else "dose logs"
+        snackbarHostState.showSnackbar("Backup saved (${payload.medications.size} $medWord, ${payload.doseLogs.size} $logWord)")
+      }.onFailure { err ->
+        snackbarHostState.showSnackbar("Backup failed: ${err.message ?: "Unable to write file"}")
+      }
+    }
+  }
+
+  val openBackupLauncher = rememberLauncherForActivityResult(
+    contract = ActivityResultContracts.OpenDocument(),
+  ) { uri ->
+    if (uri == null) return@rememberLauncherForActivityResult
+    scope.launch {
+      val decoded = runCatching {
+        withContext(Dispatchers.IO) {
+          val rawText = readUtf8WithLimit(context, uri, maxBytes = 25 * 1024 * 1024)
+          BackupSerializer.decode(rawText).getOrThrow()
+        }
+      }
+      decoded.onSuccess { payload ->
+        pendingImportPayload = payload
+      }.onFailure { err ->
+        snackbarHostState.showSnackbar("Couldn't read backup: ${err.message ?: "Invalid file"}")
+      }
+    }
+  }
+
   val requestNotificationPermission: () -> Unit = {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
       permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -217,94 +295,192 @@ fun MedNoticeApp(
     }
   }
 
-  // Full-screen Add / Edit Medication flow
+  // Full-screen routes (Add/Edit, Settings, Archived Manager) or main 3-tab Scaffold
   val activeEditor = editorTarget
-  if (activeEditor != null) {
-    BackHandler { editorTarget = null }
-    val editorViewModel: AddEditMedicationViewModel = viewModel(
-      key = "editor_${activeEditor.sessionKey}",
-      factory = AddEditMedicationViewModel.factory(
-        repository = container.repository,
-        editMedicationId = activeEditor.medicationId,
-        initialType = activeEditor.initialType,
-      ),
-    )
-    val editorState by editorViewModel.uiState.collectAsStateWithLifecycle()
-    AddEditMedicationScreen(
-      uiState = editorState,
-      onBack = { editorTarget = null },
-      onNameChange = editorViewModel::updateName,
-      onDosageChange = editorViewModel::updateDosage,
-      onFormChange = editorViewModel::updateForm,
-      onTypeChange = editorViewModel::updateType,
-      onMinIntervalChange = editorViewModel::updateMinInterval,
-      onInstructionsChange = editorViewModel::updateInstructions,
-      onColorTagChange = editorViewModel::updateColorTag,
-      onInjectionAreaChange = editorViewModel::updateInjectionArea,
-      onCustomInjectionAreaChange = editorViewModel::updateCustomInjectionArea,
-      onPreferredInjectionSideChange = editorViewModel::updatePreferredInjectionSide,
-      onRotateInjectionSitesChange = editorViewModel::updateRotateInjectionSites,
-      onAddScheduleTime = editorViewModel::addScheduleTime,
-      onRemoveScheduleTime = editorViewModel::removeScheduleTime,
-      onUpdateScheduleTime = editorViewModel::updateScheduleTime,
-      onToggleScheduleDay = editorViewModel::toggleScheduleDay,
-      onSetScheduleDaysMask = editorViewModel::setScheduleDaysMask,
-      onSave = {
-        editorViewModel.save {
-          editorTarget = null
-          scope.launch {
-            snackbarHostState.showSnackbar("Medication saved")
-          }
-        }
-      },
-      onArchive = {
-        val archivedMedId = editorState.medicationId
-        val archivedName = editorState.name.ifBlank { "Medication" }
-        editorViewModel.archive { wasActive ->
-          if (archivedMedId != null) {
-            container.notificationHelper.cancelAllNotificationsForPrn(archivedMedId)
+  when {
+    activeEditor != null -> {
+      BackHandler { editorTarget = null }
+      val editorViewModel: AddEditMedicationViewModel = viewModel(
+        key = "editor_${activeEditor.sessionKey}",
+        factory = AddEditMedicationViewModel.factory(
+          repository = container.repository,
+          editMedicationId = activeEditor.medicationId,
+          initialType = activeEditor.initialType,
+        ),
+      )
+      val editorState by editorViewModel.uiState.collectAsStateWithLifecycle()
+      AddEditMedicationScreen(
+        uiState = editorState,
+        onBack = { editorTarget = null },
+        onNameChange = editorViewModel::updateName,
+        onDosageChange = editorViewModel::updateDosage,
+        onFormChange = editorViewModel::updateForm,
+        onTypeChange = editorViewModel::updateType,
+        onMinIntervalChange = editorViewModel::updateMinInterval,
+        onInstructionsChange = editorViewModel::updateInstructions,
+        onColorTagChange = editorViewModel::updateColorTag,
+        onInjectionAreaChange = editorViewModel::updateInjectionArea,
+        onCustomInjectionAreaChange = editorViewModel::updateCustomInjectionArea,
+        onPreferredInjectionSideChange = editorViewModel::updatePreferredInjectionSide,
+        onRotateInjectionSitesChange = editorViewModel::updateRotateInjectionSites,
+        onAddScheduleTime = editorViewModel::addScheduleTime,
+        onRemoveScheduleTime = editorViewModel::removeScheduleTime,
+        onUpdateScheduleTime = editorViewModel::updateScheduleTime,
+        onToggleScheduleDay = editorViewModel::toggleScheduleDay,
+        onSetScheduleDaysMask = editorViewModel::setScheduleDaysMask,
+        onSave = {
+          editorViewModel.save {
+            editorTarget = null
             scope.launch {
-              val medWithSchedules = container.repository.getMedicationWithSchedules(archivedMedId)
-              medWithSchedules?.schedules?.forEach { schedule ->
-                container.notificationHelper.cancelAllNotificationsForSchedule(schedule.id)
+              snackbarHostState.showSnackbar("Medication saved")
+            }
+          }
+        },
+        onArchive = {
+          val archivedMedId = editorState.medicationId
+          val archivedName = editorState.name.ifBlank { "Medication" }
+          editorViewModel.archive { wasActive ->
+            if (archivedMedId != null) {
+              container.notificationHelper.cancelAllNotificationsForPrn(archivedMedId)
+              scope.launch {
+                val medWithSchedules = container.repository.getMedicationWithSchedules(archivedMedId)
+                medWithSchedules?.schedules?.forEach { schedule ->
+                  container.notificationHelper.cancelAllNotificationsForSchedule(schedule.id)
+                }
+              }
+            }
+            editorTarget = null
+            scope.launch {
+              val result = snackbarHostState.showSnackbar(
+                message = "Archived $archivedName (all history & last dose kept)",
+                actionLabel = "Undo",
+                duration = SnackbarDuration.Short,
+              )
+              if (result == SnackbarResult.ActionPerformed && archivedMedId != null) {
+                medicationsViewModel.unarchiveMedication(archivedMedId, restoreActive = wasActive)
               }
             }
           }
-          editorTarget = null
-          scope.launch {
-            val result = snackbarHostState.showSnackbar(
-              message = "Archived $archivedName (all history & last dose kept)",
-              actionLabel = "Undo",
-              duration = SnackbarDuration.Short,
-            )
-            if (result == SnackbarResult.ActionPerformed && archivedMedId != null) {
-              medicationsViewModel.unarchiveMedication(archivedMedId, restoreActive = wasActive)
+        },
+        onUnarchive = {
+          val medName = editorState.name.ifBlank { "Medication" }
+          editorViewModel.unarchive {
+            editorTarget = null
+            scope.launch {
+              snackbarHostState.showSnackbar("Restored $medName to Active")
             }
           }
-        }
-      },
-      onUnarchive = {
-        val medName = editorState.name.ifBlank { "Medication" }
-        editorViewModel.unarchive {
-          editorTarget = null
-          scope.launch {
-            snackbarHostState.showSnackbar("Restored $medName to Active")
+        },
+        onDelete = {
+          editorViewModel.delete {
+            editorTarget = null
+            scope.launch {
+              snackbarHostState.showSnackbar("Medication deleted (history preserved)")
+            }
           }
-        }
-      },
-      onDelete = {
-        editorViewModel.delete {
-          editorTarget = null
-          scope.launch {
-            snackbarHostState.showSnackbar("Medication deleted (history preserved)")
-          }
-        }
-      },
-    )
-    return
-  }
+        },
+      )
+    }
 
-  Scaffold(
+    showSettingsScreen && showArchivedManager -> {
+      BackHandler { showArchivedManager = false }
+      ArchivedMedicationsScreen(
+        archivedItems = settingsState.archivedMedications,
+        onBack = { showArchivedManager = false },
+        onRestoreMedication = { med ->
+          settingsViewModel.restoreMedication(med.id) {
+            scope.launch {
+              snackbarHostState.showSnackbar("Restored ${med.name} to Active")
+            }
+          }
+        },
+        onDeleteFromArchive = { med, alsoDeleteLogs ->
+          settingsViewModel.deleteArchivedMedication(
+            medicationId = med.id,
+            alsoDeleteDoseLogs = alsoDeleteLogs,
+          ) {
+            scope.launch {
+              val detail = if (alsoDeleteLogs) {
+                "and its dose logs"
+              } else {
+                "(dose history kept)"
+              }
+              snackbarHostState.showSnackbar("Deleted ${med.name} from archive $detail")
+            }
+          }
+        },
+        snackbarHostState = snackbarHostState,
+      )
+    }
+
+    showSettingsScreen -> {
+      BackHandler { showSettingsScreen = false }
+      SettingsScreen(
+        uiState = settingsState,
+        updateState = updateState,
+        supportsDynamicColor = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
+        dynamicColorEnabled = dynamicColorEnabled,
+        lastBackupAtMillis = lastBackupAtMillis,
+        onBack = { showSettingsScreen = false },
+        onSelectDynamicColor = onToggleDynamicColor,
+        onBackupToStorage = {
+          createBackupLauncher.launch(BackupSerializer.suggestedFileName())
+        },
+        onImportFromStorage = {
+          openBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+        },
+        onShareBackupFile = {
+          scope.launch {
+            val result = runCatching {
+              withContext(Dispatchers.IO) {
+                val payload = container.repository.exportBackupPayload(
+                  appVersionName = updateState.currentVersionName,
+                  preferences = BackupPreferences(
+                    dynamicColorEnabled = dynamicColorEnabled,
+                    autoCheckUpdates = updateState.autoCheckEnabled,
+                    historyFilterExpanded = historyState.isFilterExpanded,
+                  ),
+                )
+                val json = BackupSerializer.encode(payload)
+                val fileName = BackupSerializer.suggestedFileName(payload.exportedAtMillis)
+                Triple(payload, json, fileName)
+              }
+            }
+            result.onSuccess { (payload, json, fileName) ->
+              lastBackupAtMillis = payload.exportedAtMillis
+              uiPrefs.edit().putLong("last_backup_at_millis", payload.exportedAtMillis).apply()
+              shareBackupJsonFile(context, json, fileName)
+            }.onFailure { err ->
+              snackbarHostState.showSnackbar("Could not prepare backup: ${err.message ?: "Error"}")
+            }
+          }
+        },
+        onOpenArchivedMedications = { showArchivedManager = true },
+        onPinHomeWidget = {
+          val pinned = UpcomingMedsWidgetProvider.requestPinWidget(context)
+          scope.launch {
+            snackbarHostState.showSnackbar(
+              if (pinned) {
+                "Confirm on your home screen to place the Upcoming Medications widget"
+              } else {
+                "Long-press your home screen → Widgets → Med Notice → Upcoming Medications"
+              }
+            )
+          }
+        },
+        onOpenAppUpdates = {
+          showUpdateDialog = true
+          if (updateState.availableUpdate == null && !updateState.isChecking) {
+            container.appUpdateManager.checkForUpdatesManual()
+          }
+        },
+        onToggleAutoCheckUpdates = container.appUpdateManager::setAutoCheckEnabled,
+        snackbarHostState = snackbarHostState,
+      )
+    }
+
+    else -> {
+      Scaffold(
     modifier = modifier.fillMaxSize(),
     containerColor = MaterialTheme.colorScheme.background,
     snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
@@ -520,8 +696,15 @@ fun MedNoticeApp(
               }
             },
             onOpenExport = { showExportSheet = true },
+            hasAppUpdate = updateState.availableUpdate != null,
+            onOpenSettings = {
+              showArchivedManager = false
+              showSettingsScreen = true
+            },
           )
         }
+      }
+    }
       }
     }
   }
@@ -670,20 +853,34 @@ fun MedNoticeApp(
         container.appUpdateManager.openReleasePageInBrowser()
       },
       onToggleAutoCheck = container.appUpdateManager::setAutoCheckEnabled,
-      supportsDynamicColor = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
-      dynamicColorEnabled = dynamicColorEnabled,
-      onToggleDynamicColor = onToggleDynamicColor,
-      onPinHomeWidget = {
-        showUpdateDialog = false
-        val pinned = UpcomingMedsWidgetProvider.requestPinWidget(context)
+    )
+  }
+
+  val importTarget = pendingImportPayload
+  if (importTarget != null) {
+    BackupImportDialog(
+      payload = importTarget,
+      hasExistingData = settingsState.totalMedicationsCount > 0 || settingsState.totalDoseLogsCount > 0,
+      onDismiss = { pendingImportPayload = null },
+      onConfirmImport = { mode ->
+        pendingImportPayload = null
         scope.launch {
-          snackbarHostState.showSnackbar(
-            if (pinned) {
-              "Confirm on your home screen to place the Upcoming Medications widget"
-            } else {
-              "Long-press your home screen → Widgets → Med Notice → Upcoming Medications"
+          val outcome = runCatching {
+            withContext(Dispatchers.IO) {
+              container.repository.importBackupPayload(importTarget, mode)
             }
-          )
+          }
+          outcome.onSuccess { result ->
+            if (mode == BackupImportMode.REPLACE) {
+              if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                onToggleDynamicColor(importTarget.preferences.dynamicColorEnabled)
+              }
+              container.appUpdateManager.setAutoCheckEnabled(importTarget.preferences.autoCheckUpdates)
+            }
+            snackbarHostState.showSnackbar(result.summaryMessage())
+          }.onFailure { err ->
+            snackbarHostState.showSnackbar("Import failed: ${err.message ?: "Error restoring backup"}")
+          }
         }
       },
     )
@@ -820,4 +1017,42 @@ private fun shareCsvFile(context: Context, csvText: String, fileName: String) {
     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
   }
   context.startActivity(Intent.createChooser(sendIntent, "Export CSV"))
+}
+
+private fun shareBackupJsonFile(context: Context, jsonText: String, fileName: String) {
+  val exportDir = File(context.cacheDir, "exports").apply { mkdirs() }
+  val backupFile = File(exportDir, fileName)
+  backupFile.writeText(jsonText, Charsets.UTF_8)
+  val uri = FileProvider.getUriForFile(
+    context,
+    "${context.packageName}.fileprovider",
+    backupFile,
+  )
+  val sendIntent = Intent(Intent.ACTION_SEND).apply {
+    type = "application/json"
+    putExtra(Intent.EXTRA_SUBJECT, "Med Notice Backup ($fileName)")
+    putExtra(Intent.EXTRA_STREAM, uri)
+    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+  }
+  context.startActivity(Intent.createChooser(sendIntent, "Save or Share Med Notice Backup"))
+}
+
+private fun readUtf8WithLimit(context: Context, uri: Uri, maxBytes: Int): String {
+  val input = context.contentResolver.openInputStream(uri)
+    ?: throw IllegalStateException("Could not open selected file.")
+  return input.use { stream ->
+    val buffer = ByteArray(8192)
+    val out = ByteArrayOutputStream()
+    var total = 0
+    while (true) {
+      val read = stream.read(buffer)
+      if (read == -1) break
+      total += read
+      if (total > maxBytes) {
+        throw IllegalArgumentException("File is too large to be a Med Notice backup.")
+      }
+      out.write(buffer, 0, read)
+    }
+    out.toString(Charsets.UTF_8.name())
+  }
 }

@@ -29,10 +29,8 @@ import androidx.compose.material.icons.rounded.InstallMobile
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.SystemUpdate
-import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -216,10 +214,6 @@ fun AppUpdateDialog(
   onOpenInstallPermission: () -> Unit,
   onOpenGitHub: () -> Unit,
   onToggleAutoCheck: (Boolean) -> Unit,
-  supportsDynamicColor: Boolean = false,
-  dynamicColorEnabled: Boolean = false,
-  onToggleDynamicColor: (Boolean) -> Unit = {},
-  onPinHomeWidget: () -> Unit = {},
 ) {
   Dialog(
     onDismissRequest = onDismiss,
@@ -235,10 +229,6 @@ fun AppUpdateDialog(
       onOpenInstallPermission = onOpenInstallPermission,
       onOpenGitHub = onOpenGitHub,
       onToggleAutoCheck = onToggleAutoCheck,
-      supportsDynamicColor = supportsDynamicColor,
-      dynamicColorEnabled = dynamicColorEnabled,
-      onToggleDynamicColor = onToggleDynamicColor,
-      onPinHomeWidget = onPinHomeWidget,
       modifier = Modifier
         .fillMaxWidth()
         .padding(horizontal = 20.dp),
@@ -257,10 +247,6 @@ fun AppUpdateDialogContent(
   onOpenInstallPermission: () -> Unit,
   onOpenGitHub: () -> Unit,
   onToggleAutoCheck: (Boolean) -> Unit,
-  supportsDynamicColor: Boolean = false,
-  dynamicColorEnabled: Boolean = false,
-  onToggleDynamicColor: (Boolean) -> Unit = {},
-  onPinHomeWidget: () -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   val extended = MedNoticeColors.extended
@@ -765,64 +751,6 @@ fun AppUpdateDialogContent(
           checked = updateState.autoCheckEnabled,
           onCheckedChange = onToggleAutoCheck,
         )
-      }
-
-      if (supportsDynamicColor) {
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-          Column(modifier = Modifier.weight(1f)) {
-            Text(
-              text = "Wallpaper colors (Material You)",
-              style = MaterialTheme.typography.bodyMedium,
-              fontWeight = FontWeight.Medium,
-            )
-            Text(
-              text = "Adapt Med Notice's palette to match your Android wallpaper.",
-              style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-          }
-          Switch(
-            checked = dynamicColorEnabled,
-            onCheckedChange = onToggleDynamicColor,
-          )
-        }
-      }
-
-      // 1-tap Home Screen Widget pinning
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-      ) {
-        Column(modifier = Modifier.weight(1f)) {
-          Text(
-            text = "Home screen widget",
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.Medium,
-          )
-          Text(
-            text = "Pin Upcoming Medications directly to your home screen.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-          )
-        }
-        FilledTonalButton(
-          onClick = onPinHomeWidget,
-          shape = CircleShape,
-          contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-        ) {
-          Icon(
-            imageVector = Icons.Rounded.Widgets,
-            contentDescription = null,
-            modifier = Modifier.size(16.dp),
-          )
-          Spacer(modifier = Modifier.width(6.dp))
-          Text("Add")
-        }
       }
     }
   }
