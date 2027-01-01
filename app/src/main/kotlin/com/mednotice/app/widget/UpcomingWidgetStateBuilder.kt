@@ -59,7 +59,7 @@ object UpcomingWidgetStateBuilder {
 
     val activeMedsById = medicationsWithSchedules
       .map { it.medication }
-      .filter { it.isActive }
+      .filter { it.isActive && !it.isArchived }
       .associateBy { it.id }
 
     val pendingScheduledItems = scheduledToday

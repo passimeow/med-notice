@@ -77,7 +77,7 @@ class ReminderReceiver : BroadcastReceiver() {
             }
 
             val shouldNotify = existingTodayLog == null &&
-              (medication == null || medication.isActive) &&
+              (medication == null || (medication.isActive && !medication.isArchived)) &&
               (schedule == null || schedule.isEnabled)
 
             if (shouldNotify) {
@@ -258,7 +258,8 @@ class ReminderReceiver : BroadcastReceiver() {
     if (medicationId <= 0L) return
     val activeRecord = container.prnReminderStore.get(medicationId)
     val medication = container.repository.getMedicationById(medicationId)
-    val shouldNotify = activeRecord != null && (medication == null || medication.isActive)
+    val shouldNotify = activeRecord != null &&
+      (medication == null || (medication.isActive && !medication.isArchived))
 
     if (!shouldNotify) {
       container.reminderScheduler.cancelPrnReminder(medicationId)

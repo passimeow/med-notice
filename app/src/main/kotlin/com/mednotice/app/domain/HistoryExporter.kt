@@ -55,53 +55,22 @@ object HistoryExporter {
 
     sb.appendLine("MEDICATIONS & LAST TAKEN")
     sb.appendLine("------------------------")
-    val activeMeds = medications.filter { it.medication.isActive }
+    val activeMeds = medications.filter { it.medication.isActive && !it.medication.isArchived }
+    val archivedMeds = medications.filter { it.medication.isArchived }
     if (activeMeds.isEmpty()) {
       sb.appendLine("No active medications saved.")
     } else {
       for (item in activeMeds) {
-        val med = item.medication
-        val scheduleDesc = when (med.type) {
-          MedicationType.SCHEDULED -> {
-            val times = item.schedules
-              .filter { it.isEnabled }
-              .sortedWith(compareBy({ it.hour }, { it.minute }))
-              .joinToString(", ") {
-                "${ScheduleCalculator.formatTime(it.hour, it.minute)} (${DaysOfWeekMask.formatSummary(it.daysOfWeekMask)})"
-              }
-            if (times.isBlank()) "Scheduled (paused)" else "Scheduled: $times"
-          }
-          MedicationType.AS_NEEDED -> {
-            val interval = med.minIntervalHours?.takeIf { it > 0 }?.let { " · Min ${it}h interval" } ?: ""
-            "As needed$interval"
-          }
-        }
-        val lastTaken = allLogs
-          .filter { it.status == DoseStatus.TAKEN && it.medicationId == med.id }
-          .maxByOrNull { it.takenAtMillis }
-        val lastTakenText = lastTaken?.let {
-          Instant.ofEpochMilli(it.takenAtMillis).atZone(zoneId).format(fullDateTimeFormatter)
-        } ?: "Not logged yet"
+        appendMedicationSummary(sb, item, allLogs, now, zoneId)
+      }
+    }
 
-        sb.appendLine("• ${med.name} (${med.dosage} ${med.form.label})")
-        sb.appendLine("  Regimen: $scheduleDesc")
-        val rotationInfo = InjectionSiteTracker.computeRotationInfo(
-          medication = med,
-          allLogs = allLogs,
-          nowMillis = now.toInstant().toEpochMilli(),
-          zoneId = zoneId,
-        )
-        if (rotationInfo != null) {
-          InjectionSiteTracker.formatConfiguredSummary(
-            rotationInfo.configuredSites,
-            rotationInfo.rotateSites,
-          )?.let { sb.appendLine("  Injection Sites: $it") }
-          rotationInfo.reminderSummaryText()?.let { sb.appendLine("  Site Status: $it") }
-        }
-        if (med.instructions.isNotBlank()) {
-          sb.appendLine("  Notes: ${med.instructions}")
-        }
-        sb.appendLine("  Last taken: $lastTakenText")
+    if (archivedMeds.isNotEmpty()) {
+      sb.appendLine()
+      sb.appendLine("ARCHIVED MEDICATIONS (RETAINED HISTORY)")
+      sb.appendLine("------------------------")
+      for (item in archivedMeds) {
+        appendMedicationSummary(sb, item, allLogs, now, zoneId)
       }
     }
 
@@ -123,6 +92,62 @@ object HistoryExporter {
     }
 
     return sb.toString().trimEnd()
+  }
+
+  private fun appendMedicationSummary(
+    sb: StringBuilder,
+    item: MedicationWithSchedules,
+    allLogs: List<DoseLogEntity>,
+    now: ZonedDateTime,
+    zoneId: ZoneId,
+  ) {
+    val med = item.medication
+    val scheduleDesc = when (med.type) {
+      MedicationType.SCHEDULED -> {
+        val times = item.schedules
+          .filter { it.isEnabled }
+          .sortedWith(compareBy({ it.hour }, { it.minute }))
+          .joinToString(", ") {
+            "${ScheduleCalculator.formatTime(it.hour, it.minute)} (${DaysOfWeekMask.formatSummary(it.daysOfWeekMask)})"
+          }
+        if (times.isBlank()) "Scheduled (paused)" else "Scheduled: $times"
+      }
+      MedicationType.AS_NEEDED -> {
+        val interval = med.minIntervalHours?.takeIf { it > 0 }?.let { " · Min ${it}h interval" } ?: ""
+        "As needed$interval"
+      }
+    }
+    val lastTaken = allLogs
+      .filter { it.status == DoseStatus.TAKEN && it.medicationId == med.id }
+      .maxByOrNull { it.takenAtMillis }
+    val lastTakenText = lastTaken?.let {
+      Instant.ofEpochMilli(it.takenAtMillis).atZone(zoneId).format(fullDateTimeFormatter)
+    } ?: "Not logged yet"
+
+    val archivedTag = if (med.isArchived) " [Archived]" else ""
+    sb.appendLine("• ${med.name} (${med.dosage} ${med.form.label})$archivedTag")
+    sb.appendLine("  Regimen: $scheduleDesc")
+    val rotationInfo = InjectionSiteTracker.computeRotationInfo(
+      medication = med,
+      allLogs = allLogs,
+      nowMillis = now.toInstant().toEpochMilli(),
+      zoneId = zoneId,
+    )
+    if (rotationInfo != null) {
+      InjectionSiteTracker.formatConfiguredSummary(
+        rotationInfo.configuredSites,
+        rotationInfo.rotateSites,
+      )?.let { sb.appendLine("  Injection Sites: $it") }
+      rotationInfo.reminderSummaryText()?.let { sb.appendLine("  Site Status: $it") }
+    }
+    if (med.instructions.isNotBlank()) {
+      sb.appendLine("  Notes: ${med.instructions}")
+    }
+    if (med.isArchived && med.archivedAtMillis != null) {
+      val archivedDate = Instant.ofEpochMilli(med.archivedAtMillis).atZone(zoneId).format(readableDateFormatter)
+      sb.appendLine("  Archived: $archivedDate")
+    }
+    sb.appendLine("  Last taken: $lastTakenText")
   }
 
   fun buildCsv(

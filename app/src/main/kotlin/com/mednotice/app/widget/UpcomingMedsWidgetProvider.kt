@@ -331,5 +331,12 @@ class UpcomingMedsWidgetProvider : AppWidgetProvider() {
       }
       appContext.sendBroadcast(refreshIntent)
     }
+
+    fun requestPinWidget(context: Context): Boolean {
+      val manager = AppWidgetManager.getInstance(context)
+      if (!manager.isRequestPinAppWidgetSupported) return false
+      val provider = ComponentName(context, UpcomingMedsWidgetProvider::class.java)
+      return manager.requestPinAppWidget(provider, null, null)
+    }
   }
 }

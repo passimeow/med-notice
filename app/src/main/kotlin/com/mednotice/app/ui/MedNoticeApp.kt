@@ -72,6 +72,7 @@ import com.mednotice.app.ui.medications.MedicationsScreen
 import com.mednotice.app.ui.medications.MedicationsViewModel
 import com.mednotice.app.ui.today.TodayScreen
 import com.mednotice.app.ui.today.TodayViewModel
+import com.mednotice.app.widget.UpcomingMedsWidgetProvider
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -256,6 +257,41 @@ fun MedNoticeApp(
           }
         }
       },
+      onArchive = {
+        val archivedMedId = editorState.medicationId
+        val archivedName = editorState.name.ifBlank { "Medication" }
+        editorViewModel.archive { wasActive ->
+          if (archivedMedId != null) {
+            container.notificationHelper.cancelAllNotificationsForPrn(archivedMedId)
+            scope.launch {
+              val medWithSchedules = container.repository.getMedicationWithSchedules(archivedMedId)
+              medWithSchedules?.schedules?.forEach { schedule ->
+                container.notificationHelper.cancelAllNotificationsForSchedule(schedule.id)
+              }
+            }
+          }
+          editorTarget = null
+          scope.launch {
+            val result = snackbarHostState.showSnackbar(
+              message = "Archived $archivedName (all history & last dose kept)",
+              actionLabel = "Undo",
+              duration = SnackbarDuration.Short,
+            )
+            if (result == SnackbarResult.ActionPerformed && archivedMedId != null) {
+              medicationsViewModel.unarchiveMedication(archivedMedId, restoreActive = wasActive)
+            }
+          }
+        }
+      },
+      onUnarchive = {
+        val medName = editorState.name.ifBlank { "Medication" }
+        editorViewModel.unarchive {
+          editorTarget = null
+          scope.launch {
+            snackbarHostState.showSnackbar("Restored $medName to Active")
+          }
+        }
+      },
       onDelete = {
         editorViewModel.delete {
           editorTarget = null
@@ -429,6 +465,32 @@ fun MedNoticeApp(
             uiState = medicationsState,
             onSelectFilter = medicationsViewModel::setFilter,
             onToggleActive = medicationsViewModel::toggleActive,
+            onArchiveMedication = { medWithSchedules ->
+              val med = medWithSchedules.medication
+              medWithSchedules.schedules.forEach { schedule ->
+                container.notificationHelper.cancelAllNotificationsForSchedule(schedule.id)
+              }
+              container.notificationHelper.cancelAllNotificationsForPrn(med.id)
+              medicationsViewModel.archiveMedication(med.id) { wasActive ->
+                scope.launch {
+                  val result = snackbarHostState.showSnackbar(
+                    message = "Archived ${med.name} (all history & last dose kept)",
+                    actionLabel = "Undo",
+                    duration = SnackbarDuration.Short,
+                  )
+                  if (result == SnackbarResult.ActionPerformed) {
+                    medicationsViewModel.unarchiveMedication(med.id, restoreActive = wasActive)
+                  }
+                }
+              }
+            },
+            onUnarchiveMedication = { med ->
+              medicationsViewModel.unarchiveMedication(med.id, restoreActive = true) {
+                scope.launch {
+                  snackbarHostState.showSnackbar("Restored ${med.name} to Active")
+                }
+              }
+            },
             onEditMedication = { medId -> openEditor(medicationId = medId) },
             onQuickLogMedication = { med ->
               manualSheetPreselectedMed = med
@@ -611,6 +673,19 @@ fun MedNoticeApp(
       supportsDynamicColor = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
       dynamicColorEnabled = dynamicColorEnabled,
       onToggleDynamicColor = onToggleDynamicColor,
+      onPinHomeWidget = {
+        showUpdateDialog = false
+        val pinned = UpcomingMedsWidgetProvider.requestPinWidget(context)
+        scope.launch {
+          snackbarHostState.showSnackbar(
+            if (pinned) {
+              "Confirm on your home screen to place the Upcoming Medications widget"
+            } else {
+              "Long-press your home screen → Widgets → Med Notice → Upcoming Medications"
+            }
+          )
+        }
+      },
     )
   }
 

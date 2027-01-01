@@ -70,7 +70,7 @@ class TodayViewModel(
     val scheduled = ScheduleCalculator.buildTodayDoses(medsWithSchedules, allLogs, now)
     val takenCount = scheduled.count { it.state == ScheduledDoseState.TAKEN }
 
-    val activeMeds = medsWithSchedules.map { it.medication }.filter { it.isActive }
+    val activeMeds = medsWithSchedules.map { it.medication }.filter { it.isActive && !it.isArchived }
     val allPrnStatuses = activeMeds
       .filter { it.type == MedicationType.AS_NEEDED }
       .map { med ->

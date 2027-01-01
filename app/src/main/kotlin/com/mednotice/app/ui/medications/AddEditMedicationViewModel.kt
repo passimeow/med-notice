@@ -36,6 +36,9 @@ data class AddEditMedicationUiState(
   val instructions: String = "",
   val colorTag: Int = 0,
   val isActive: Boolean = true,
+  val isArchived: Boolean = false,
+  val archivedAtMillis: Long? = null,
+  val createdAtMillis: Long = System.currentTimeMillis(),
   val injectionArea: InjectionArea = InjectionArea.ARM,
   val customInjectionArea: String = "",
   val preferredInjectionSide: InjectionSide = InjectionSide.LEFT,
@@ -102,6 +105,9 @@ class AddEditMedicationViewModel(
             instructions = med.instructions,
             colorTag = med.colorTag,
             isActive = med.isActive,
+            isArchived = med.isArchived,
+            archivedAtMillis = med.archivedAtMillis,
+            createdAtMillis = med.createdAtMillis,
             injectionArea = primaryParsed?.area ?: InjectionArea.ARM,
             customInjectionArea = primaryParsed?.customAreaName.orEmpty(),
             preferredInjectionSide = primaryParsed?.side ?: InjectionSide.LEFT,
@@ -242,9 +248,12 @@ class AddEditMedicationViewModel(
         minIntervalHours = if (state.type == MedicationType.AS_NEEDED) state.minIntervalHours else null,
         instructions = state.instructions.trim(),
         colorTag = state.colorTag,
-        isActive = state.isActive,
+        isActive = if (state.isArchived) false else state.isActive,
+        createdAtMillis = state.createdAtMillis,
         injectionSitesCsv = encodedSites,
         rotateInjectionSites = isInjectable && state.rotateInjectionSites && builtSites.size > 1,
+        isArchived = state.isArchived,
+        archivedAtMillis = state.archivedAtMillis,
       )
       val schedules = if (state.type == MedicationType.SCHEDULED) {
         state.schedules.map { draft ->
@@ -262,6 +271,22 @@ class AddEditMedicationViewModel(
       repository.saveMedicationWithSchedules(med, schedules)
       _uiState.update { it.copy(isSaving = false) }
       onSaved()
+    }
+  }
+
+  fun archive(onArchived: (wasActive: Boolean) -> Unit) {
+    val id = _uiState.value.medicationId ?: return
+    viewModelScope.launch {
+      val wasActive = repository.archiveMedication(id)
+      onArchived(wasActive)
+    }
+  }
+
+  fun unarchive(onRestored: () -> Unit) {
+    val id = _uiState.value.medicationId ?: return
+    viewModelScope.launch {
+      repository.unarchiveMedication(id, restoreActive = true)
+      onRestored()
     }
   }
 

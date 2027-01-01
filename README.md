@@ -41,8 +41,25 @@
       <sub><b>Dark Mode &amp; Collapsible Filters</b><br />Compact filter toggle with remembered state</sub>
     </td>
     <td align="center" width="25%">
-      <img src="docs/screenshots/medications-cabinet.png" alt="Medications Cabinet" width="210" /><br />
-      <sub><b>Medications Cabinet</b><br />Scheduled, PRN &amp; rotation rules at a glance</sub>
+      <img src="docs/screenshots/medications-cabinet.png" alt="Medications Cabinet Active Tab" width="210" /><br />
+      <sub><b>Medications Cabinet</b><br />Active, Paused &amp; Archived tabs with 1-tap archive</sub>
+    </td>
+  </tr>
+</table>
+
+<table>
+  <tr>
+    <td align="center" width="33%">
+      <img src="docs/screenshots/medications-archived.png" alt="Archived Medications Tab" width="210" /><br />
+      <sub><b>Archived Medications</b><br />Retains all history, last dose taken &amp; 1-tap Restore</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/screenshots/widget-upcoming-light.png" alt="Upcoming Medications Home Widget (Light)" width="250" /><br />
+      <sub><b>Interactive Home Widget (Light)</b><br />1-tap Take, injection Site &amp; + Log pill</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/screenshots/widget-upcoming-dark.png" alt="Upcoming Medications Home Widget (Dark)" width="250" /><br />
+      <sub><b>Interactive Home Widget (Dark)</b><br />Resizable 2–4 rows with live progress badge</sub>
     </td>
   </tr>
 </table>
@@ -50,22 +67,12 @@
 <table>
   <tr>
     <td align="center" width="50%">
-      <img src="docs/screenshots/widget-upcoming-light.png" alt="Upcoming Medications Home Widget (Light)" width="270" /><br />
-      <sub><b>Interactive Home Screen Widget (Light)</b><br />1-tap Take, injection Site quick-launch &amp; + Log pill</sub>
-    </td>
-    <td align="center" width="50%">
-      <img src="docs/screenshots/widget-upcoming-dark.png" alt="Upcoming Medications Home Widget (Dark)" width="270" /><br />
-      <sub><b>Interactive Home Screen Widget (Dark)</b><br />Resizable 2–4 rows with live progress badge</sub>
-    </td>
-  </tr>
-  <tr>
-    <td align="center" width="50%">
       <img src="docs/screenshots/reminder-action-sheet.png" alt="Reminder Action Sheet & Injection Site Picker" width="270" /><br />
       <sub><b>Reminder Quick-Action &amp; Site Rotation Sheet</b><br />Sticky area selector, last-applied callout &amp; Take / Snooze 30 min / Skip</sub>
     </td>
     <td align="center" width="50%">
-      <img src="docs/screenshots/in-app-updater.png" alt="In-App GitHub Updater" width="270" /><br />
-      <sub><b>Built-In GitHub Release Updater</b><br />Automatic update alerts, Material You toggle &amp; direct APK install</sub>
+      <img src="docs/screenshots/in-app-updater.png" alt="In-App GitHub Updater & Widget Pinning" width="270" /><br />
+      <sub><b>Updater, Material You &amp; 1-Tap Widget Pin</b><br />Automatic GitHub updates, wallpaper palette &amp; Add Widget</sub>
     </td>
   </tr>
 </table>
@@ -77,7 +84,11 @@
 
 ### Material 3 Expressive Design & Interactive Home Screen Widget
 - **Material 3 Expressive design language**: Bold editorial typography, vibrant signature Teal + Coral/Amber tonal hierarchy (with optional **Material You wallpaper colors** on Android 12+), organic scalloped celebration motifs, spring-morphing connected button groups, full-pill primary actions, and Material 3's compact **Short Navigation Bar**.
-- **Interactive Upcoming Medications widget**: Add a resizable Material 3 Expressive widget to your home screen to view today's upcoming scheduled doses and active PRN reminders, check off doses in 1 tap (**✓ Take**), jump straight into injection site selection (**Site →**), or tap **+ Log** to record an as-needed dose instantly.
+- **Interactive Upcoming Medications widget**: Pin the resizable Material 3 Expressive widget directly from inside Med Notice (Updates/Settings dialog → **Add**) or your launcher's widget picker to view today's upcoming scheduled doses and active PRN reminders, check off doses in 1 tap (**✓ Take**), jump straight into injection site selection (**Site →**), or tap **+ Log** to record an as-needed dose instantly.
+
+### Organized Medication Cabinet (Active, Paused & Archived)
+- **Active, Paused & Archived tabs**: Quickly switch between currently active medications, temporarily paused routines, and archived past prescriptions with live per-tab counts.
+- **Non-destructive archiving**: Archive any medication from its card or the Edit screen to immediately stop reminders and hide it from Today and the home widget while **retaining all medication settings, schedules, injection site history, full dose logs, and last dose taken**—and restore it to Active anytime in 1 tap.
 
 ### Persistent Reminders & Smartwatch Quick Actions
 - **Flexible scheduling**: Create daily fixed-time schedules or custom day-of-week routines backed by Android's `AlarmManager`, automatically restored after device reboots and timezone changes.
@@ -146,6 +157,7 @@ app/src/main/kotlin/com/mednotice/app/
 ├── domain/         # Pure Kotlin calculators (schedules, PRN intervals, injection rotation, calendar grid, CSV/summary exporter)
 ├── notifications/  # AlarmManager scheduler, ReminderReceiver, BootReceiver, Wear OS-ready NotificationHelper
 ├── update/         # GitHub Releases API client, semantic version comparator, daily update scheduler, APK downloader/installer
+├── widget/         # Home screen Upcoming Medications AppWidgetProvider & responsive state builder
 └── ui/             # Jetpack Compose screens (Today, Medications, Add/Edit, History Calendar) & Material 3 dialogs/sheets
 ```
 

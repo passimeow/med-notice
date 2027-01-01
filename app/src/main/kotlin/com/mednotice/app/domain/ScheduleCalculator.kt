@@ -79,7 +79,7 @@ object ScheduleCalculator {
     val items = mutableListOf<TodayScheduledDose>()
     for (medWithSchedules in medications) {
       val med = medWithSchedules.medication
-      if (!med.isActive || med.type != MedicationType.SCHEDULED) continue
+      if (!med.isActive || med.isArchived || med.type != MedicationType.SCHEDULED) continue
 
       val rotationInfo = InjectionSiteTracker.computeRotationInfo(
         medication = med,

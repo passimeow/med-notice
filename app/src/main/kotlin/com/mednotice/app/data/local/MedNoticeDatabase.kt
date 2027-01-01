@@ -14,7 +14,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
     ScheduleEntity::class,
     DoseLogEntity::class,
   ],
-  version = 2,
+  version = 3,
   exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -32,13 +32,20 @@ abstract class MedNoticeDatabase : RoomDatabase() {
       }
     }
 
+    val MIGRATION_2_3 = object : Migration(2, 3) {
+      override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE medications ADD COLUMN isArchived INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE medications ADD COLUMN archivedAtMillis INTEGER")
+      }
+    }
+
     fun build(context: Context): MedNoticeDatabase =
       Room.databaseBuilder(
         context.applicationContext,
         MedNoticeDatabase::class.java,
         DATABASE_NAME,
       )
-        .addMigrations(MIGRATION_1_2)
+        .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
         .build()
   }
 }

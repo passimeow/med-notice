@@ -11,11 +11,11 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface MedNoticeDao {
   @Transaction
-  @Query("SELECT * FROM medications ORDER BY isActive DESC, name COLLATE NOCASE ASC")
+  @Query("SELECT * FROM medications ORDER BY isArchived ASC, isActive DESC, name COLLATE NOCASE ASC")
   fun observeAllMedicationsWithSchedules(): Flow<List<MedicationWithSchedules>>
 
   @Transaction
-  @Query("SELECT * FROM medications WHERE isActive = 1 ORDER BY name COLLATE NOCASE ASC")
+  @Query("SELECT * FROM medications WHERE isActive = 1 AND isArchived = 0 ORDER BY name COLLATE NOCASE ASC")
   fun observeActiveMedicationsWithSchedules(): Flow<List<MedicationWithSchedules>>
 
   @Transaction
@@ -23,7 +23,7 @@ interface MedNoticeDao {
   suspend fun getMedicationWithSchedulesById(id: Long): MedicationWithSchedules?
 
   @Transaction
-  @Query("SELECT * FROM medications WHERE isActive = 1")
+  @Query("SELECT * FROM medications WHERE isActive = 1 AND isArchived = 0")
   suspend fun getAllActiveMedicationsWithSchedules(): List<MedicationWithSchedules>
 
   @Query("SELECT * FROM medications WHERE id = :id")

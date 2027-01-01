@@ -27,8 +27,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AccessTime
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Unarchive
 import androidx.compose.material.icons.rounded.Vaccines
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -97,11 +99,14 @@ fun AddEditMedicationScreen(
   onToggleScheduleDay: (Int, DayOfWeek) -> Unit,
   onSetScheduleDaysMask: (Int, Int) -> Unit,
   onSave: () -> Unit,
+  onArchive: () -> Unit = {},
+  onUnarchive: () -> Unit = {},
   onDelete: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   var editingSchedule by remember { mutableStateOf<EditableScheduleDraft?>(null) }
   var showDeleteDialog by remember { mutableStateOf(false) }
+  var showArchiveDialog by remember { mutableStateOf(false) }
 
   Scaffold(
     modifier = modifier.fillMaxSize(),
@@ -121,6 +126,23 @@ fun AddEditMedicationScreen(
         },
         actions = {
           if (uiState.isEditing) {
+            if (uiState.isArchived) {
+              IconButton(onClick = onUnarchive) {
+                Icon(
+                  imageVector = Icons.Rounded.Unarchive,
+                  contentDescription = "Restore medication",
+                  tint = MaterialTheme.colorScheme.primary,
+                )
+              }
+            } else {
+              IconButton(onClick = { showArchiveDialog = true }) {
+                Icon(
+                  imageVector = Icons.Rounded.Archive,
+                  contentDescription = "Archive medication",
+                  tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+              }
+            }
             IconButton(onClick = { showDeleteDialog = true }) {
               Icon(
                 imageVector = Icons.Rounded.DeleteOutline,
@@ -172,6 +194,44 @@ fun AddEditMedicationScreen(
         .padding(horizontal = 16.dp, vertical = 8.dp),
       verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
+      if (uiState.isEditing && uiState.isArchived) {
+        Surface(
+          shape = RoundedCornerShape(16.dp),
+          color = MaterialTheme.colorScheme.secondaryContainer,
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Row(
+            modifier = Modifier.padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+          ) {
+            Icon(
+              imageVector = Icons.Rounded.Archive,
+              contentDescription = null,
+              tint = MaterialTheme.colorScheme.onSecondaryContainer,
+            )
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+              Text(
+                text = "Archived medication",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+              )
+              Text(
+                text = "All schedules, settings, and dose history are retained. Restore anytime to resume tracking.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f),
+              )
+            }
+            FilledTonalButton(
+              onClick = onUnarchive,
+              shape = CircleShape,
+            ) {
+              Text("Restore")
+            }
+          }
+        }
+      }
+
       // Name & Dosage
       Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         OutlinedTextField(
@@ -350,6 +410,56 @@ fun AddEditMedicationScreen(
         modifier = Modifier.fillMaxWidth(),
       )
 
+      if (uiState.isEditing) {
+        Surface(
+          shape = RoundedCornerShape(16.dp),
+          color = MaterialTheme.colorScheme.surfaceContainerLow,
+          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Row(
+            modifier = Modifier.padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+          ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+              Text(
+                text = if (uiState.isArchived) "Restore to Active" else "Archive medication",
+                style = MaterialTheme.typography.titleSmall,
+              )
+              Text(
+                text = if (uiState.isArchived) {
+                  "Move back to Active and re-enable scheduled reminders."
+                } else {
+                  "Stop reminders and move to Archived while keeping all data and last dose taken."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
+            if (uiState.isArchived) {
+              Button(
+                onClick = onUnarchive,
+                shape = CircleShape,
+              ) {
+                Icon(Icons.Rounded.Unarchive, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Restore")
+              }
+            } else {
+              FilledTonalButton(
+                onClick = { showArchiveDialog = true },
+                shape = CircleShape,
+              ) {
+                Icon(Icons.Rounded.Archive, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Archive")
+              }
+            }
+          }
+        }
+      }
+
       Spacer(modifier = Modifier.height(16.dp))
     }
   }
@@ -381,12 +491,51 @@ fun AddEditMedicationScreen(
     )
   }
 
+  if (showArchiveDialog) {
+    AlertDialog(
+      onDismissRequest = { showArchiveDialog = false },
+      icon = {
+        Icon(
+          imageVector = Icons.Rounded.Archive,
+          contentDescription = null,
+          tint = MaterialTheme.colorScheme.primary,
+        )
+      },
+      title = { Text("Archive ${uiState.name.ifBlank { "medication" }}?") },
+      text = {
+        Text(
+          "Reminders will stop and this medication will move to your Archived tab. " +
+            "All schedules, settings, dose history, and last dose taken will stay preserved."
+        )
+      },
+      confirmButton = {
+        Button(
+          onClick = {
+            showArchiveDialog = false
+            onArchive()
+          },
+          shape = CircleShape,
+        ) {
+          Text("Archive")
+        }
+      },
+      dismissButton = {
+        TextButton(onClick = { showArchiveDialog = false }) {
+          Text("Cancel")
+        }
+      },
+    )
+  }
+
   if (showDeleteDialog) {
     AlertDialog(
       onDismissRequest = { showDeleteDialog = false },
       title = { Text("Delete ${uiState.name}?") },
       text = {
-        Text("All future reminders for this medication will be canceled. Your past dose history will remain preserved.")
+        Text(
+          "All future reminders and saved settings for this medication will be removed (past dose logs stay in History). " +
+            "Tip: Use Archive instead to keep its settings and schedule in your Archived tab."
+        )
       },
       confirmButton = {
         Button(

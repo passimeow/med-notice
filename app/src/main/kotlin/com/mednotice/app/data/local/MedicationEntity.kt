@@ -19,4 +19,6 @@ data class MedicationEntity(
   val createdAtMillis: Long = System.currentTimeMillis(),
   val injectionSitesCsv: String = "",
   val rotateInjectionSites: Boolean = false,
+  val isArchived: Boolean = false,
+  val archivedAtMillis: Long? = null,
 )

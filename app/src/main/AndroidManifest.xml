@@ -51,9 +51,12 @@
         <receiver
             android:name=".widget.UpcomingMedsWidgetProvider"
             android:exported="true"
+            android:icon="@mipmap/ic_launcher"
             android:label="@string/widget_upcoming_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <intent-filter>
                 <action android:name="com.mednotice.app.widget.ACTION_TAKE_DOSE" />
                 <action android:name="com.mednotice.app.widget.ACTION_REFRESH" />
             </intent-filter>

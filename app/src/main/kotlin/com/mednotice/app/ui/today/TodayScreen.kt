@@ -100,7 +100,7 @@ fun TodayScreen(
   uiState: TodayUiState,
   needsNotificationPermission: Boolean,
   needsExactAlarmPermission: Boolean = false,
-  updateState: AppUpdateUiState = AppUpdateUiState(currentVersionName = "1.7"),
+  updateState: AppUpdateUiState = AppUpdateUiState(currentVersionName = "2.1"),
   onRequestNotificationPermission: () -> Unit,
   onRequestExactAlarmPermission: () -> Unit = {},
   onOpenUpdateDialog: () -> Unit = {},

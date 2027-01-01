@@ -30,7 +30,7 @@ class AndroidReminderScheduler(
   }
 
   override fun scheduleNextOccurrence(medication: MedicationEntity, schedule: ScheduleEntity) {
-    if (!medication.isActive || medication.type != MedicationType.SCHEDULED || !schedule.isEnabled) {
+    if (!medication.isActive || medication.isArchived || medication.type != MedicationType.SCHEDULED || !schedule.isEnabled) {
       cancelSchedule(schedule.id)
       return
     }

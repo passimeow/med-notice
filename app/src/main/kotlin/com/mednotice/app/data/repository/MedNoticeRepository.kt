@@ -91,7 +91,7 @@ class MedNoticeRepository(
     }
 
     oldSchedules.forEach { reminderScheduler.cancelSchedule(it.id) }
-    if (savedMedication.isActive && savedMedication.type == MedicationType.SCHEDULED) {
+    if (savedMedication.isActive && !savedMedication.isArchived && savedMedication.type == MedicationType.SCHEDULED) {
       savedSchedules.forEach { reminderScheduler.scheduleNextOccurrence(savedMedication, it) }
     }
     onDataChanged()
@@ -100,6 +100,7 @@ class MedNoticeRepository(
 
   suspend fun setMedicationActive(medicationId: Long, isActive: Boolean) {
     val item = dao.getMedicationWithSchedulesById(medicationId) ?: return
+    if (item.medication.isArchived) return
     val updated = item.medication.copy(isActive = isActive)
     dao.updateMedication(updated)
     if (isActive && updated.type == MedicationType.SCHEDULED) {
@@ -109,6 +110,51 @@ class MedNoticeRepository(
       if (!isActive) {
         cancelPrnReminder(medicationId)
       }
+    }
+    onDataChanged()
+  }
+
+  /**
+   * Archives a medication while retaining all schedules, settings, injection configuration,
+   * and dose history (including last dose taken). Cancels all active reminders.
+   *
+   * @return true if the medication was active before archiving (useful for Undo).
+   */
+  suspend fun archiveMedication(
+    medicationId: Long,
+    archivedAtMillis: Long = System.currentTimeMillis(),
+  ): Boolean {
+    val item = dao.getMedicationWithSchedulesById(medicationId) ?: return false
+    val wasActive = item.medication.isActive
+    val updated = item.medication.copy(
+      isActive = false,
+      isArchived = true,
+      archivedAtMillis = archivedAtMillis,
+    )
+    dao.updateMedication(updated)
+    item.schedules.forEach { reminderScheduler.cancelSchedule(it.id) }
+    cancelPrnReminder(medicationId)
+    onDataChanged()
+    return wasActive
+  }
+
+  /**
+   * Restores an archived medication back to Active (default) or Paused, preserving all
+   * schedules, injection history, and past dose logs.
+   */
+  suspend fun unarchiveMedication(
+    medicationId: Long,
+    restoreActive: Boolean = true,
+  ) {
+    val item = dao.getMedicationWithSchedulesById(medicationId) ?: return
+    val updated = item.medication.copy(
+      isActive = restoreActive,
+      isArchived = false,
+      archivedAtMillis = null,
+    )
+    dao.updateMedication(updated)
+    if (restoreActive && updated.type == MedicationType.SCHEDULED) {
+      item.schedules.forEach { reminderScheduler.scheduleNextOccurrence(updated, it) }
     }
     onDataChanged()
   }

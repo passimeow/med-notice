@@ -18,11 +18,15 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 enum class MedFilter(val label: String) {
-  ALL("All"),
-  SCHEDULED("Scheduled"),
-  AS_NEEDED("As Needed"),
+  ACTIVE("Active"),
+  PAUSED("Paused"),
+  ARCHIVED("Archived"),
 }
 
 data class MedicationCardItem(
@@ -31,20 +35,32 @@ data class MedicationCardItem(
   val lastTakenSummary: String,
   val injectionSiteSummary: String? = null,
   val asNeededStatus: AsNeededDoseStatus? = null,
+  val totalTakenDosesCount: Int = 0,
+  val archivedDateLabel: String? = null,
 )
 
 data class MedicationsUiState(
   val isLoading: Boolean = true,
-  val filter: MedFilter = MedFilter.ALL,
+  val filter: MedFilter = MedFilter.ACTIVE,
   val items: List<MedicationCardItem> = emptyList(),
+  val activeCount: Int = 0,
+  val pausedCount: Int = 0,
+  val archivedCount: Int = 0,
   val totalCount: Int = 0,
-)
+) {
+  fun countFor(filter: MedFilter): Int = when (filter) {
+    MedFilter.ACTIVE -> activeCount
+    MedFilter.PAUSED -> pausedCount
+    MedFilter.ARCHIVED -> archivedCount
+  }
+}
 
 class MedicationsViewModel(
   private val repository: MedNoticeRepository,
 ) : ViewModel() {
 
-  private val filterFlow = MutableStateFlow(MedFilter.ALL)
+  private val filterFlow = MutableStateFlow(MedFilter.ACTIVE)
+  private val archivedDateFormatter = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.getDefault())
 
   val uiState: StateFlow<MedicationsUiState> = combine(
     repository.observeAllMedicationsWithSchedules(),
@@ -53,13 +69,13 @@ class MedicationsViewModel(
     filterFlow,
   ) { meds, logs, prnReminders, filter ->
     val nowMillis = System.currentTimeMillis()
-    val filtered = meds.filter { item ->
-      when (filter) {
-        MedFilter.ALL -> true
-        MedFilter.SCHEDULED -> item.medication.type == MedicationType.SCHEDULED
-        MedFilter.AS_NEEDED -> item.medication.type == MedicationType.AS_NEEDED
-      }
-    }
+    val zoneId = ZoneId.systemDefault()
+
+    val activeCount = meds.count { !it.medication.isArchived && it.medication.isActive }
+    val pausedCount = meds.count { !it.medication.isArchived && !it.medication.isActive }
+    val archivedCount = meds.count { it.medication.isArchived }
+
+    val filtered = filterMedications(meds, filter)
 
     val cards = filtered.map { item ->
       val med = item.medication
@@ -85,12 +101,11 @@ class MedicationsViewModel(
         }
       }
 
-      val lastLog = logs
-        .filter { it.status == DoseStatus.TAKEN && it.medicationId == med.id }
-        .maxByOrNull { it.takenAtMillis }
+      val takenLogsForMed = logs.filter { it.status == DoseStatus.TAKEN && it.medicationId == med.id }
+      val lastLog = takenLogsForMed.maxByOrNull { it.takenAtMillis }
       val lastTakenSummary = if (lastLog != null) {
-        val elapsed = DoseIntervalCalculator.formatRelativeElapsed(lastLog.takenAtMillis, nowMillis)
-        val clock = DoseIntervalCalculator.formatClockOrDateTime(lastLog.takenAtMillis, nowMillis)
+        val elapsed = DoseIntervalCalculator.formatRelativeElapsed(lastLog.takenAtMillis, nowMillis, zoneId)
+        val clock = DoseIntervalCalculator.formatClockOrDateTime(lastLog.takenAtMillis, nowMillis, zoneId)
         if (elapsed.startsWith("Yesterday") || elapsed == clock) {
           "Last taken $elapsed"
         } else {
@@ -100,20 +115,30 @@ class MedicationsViewModel(
         "Not taken yet"
       }
 
-      val rotationInfo = InjectionSiteTracker.computeRotationInfo(med, logs, nowMillis)
+      val rotationInfo = InjectionSiteTracker.computeRotationInfo(med, logs, nowMillis, zoneId)
       val injectionSiteSummary = rotationInfo?.let { info ->
         val configText = InjectionSiteTracker.formatConfiguredSummary(info.configuredSites, info.rotateSites)
         val statusText = info.reminderSummaryText()
         listOfNotNull(configText, statusText).distinct().joinToString(" · ").takeIf { it.isNotBlank() }
       }
 
-      val asNeededStatus = if (med.type == MedicationType.AS_NEEDED) {
+      val asNeededStatus = if (med.type == MedicationType.AS_NEEDED && !med.isArchived) {
         DoseIntervalCalculator.computeAsNeededStatus(
           medication = med,
           allLogs = logs,
           nowMillis = nowMillis,
+          zoneId = zoneId,
           activeReminderAtMillis = prnReminders[med.id]?.triggerAtMillis,
         )
+      } else {
+        null
+      }
+
+      val archivedDateLabel = if (med.isArchived) {
+        med.archivedAtMillis?.let { millis ->
+          val formatted = Instant.ofEpochMilli(millis).atZone(zoneId).format(archivedDateFormatter)
+          "Archived $formatted"
+        } ?: "Archived"
       } else {
         null
       }
@@ -124,6 +149,8 @@ class MedicationsViewModel(
         lastTakenSummary = lastTakenSummary,
         injectionSiteSummary = injectionSiteSummary,
         asNeededStatus = asNeededStatus,
+        totalTakenDosesCount = takenLogsForMed.size,
+        archivedDateLabel = archivedDateLabel,
       )
     }
 
@@ -131,6 +158,9 @@ class MedicationsViewModel(
       isLoading = false,
       filter = filter,
       items = cards,
+      activeCount = activeCount,
+      pausedCount = pausedCount,
+      archivedCount = archivedCount,
       totalCount = meds.size,
     )
   }.stateIn(
@@ -149,7 +179,40 @@ class MedicationsViewModel(
     }
   }
 
+  fun archiveMedication(
+    medicationId: Long,
+    onArchived: (wasActive: Boolean) -> Unit = {},
+  ) {
+    viewModelScope.launch {
+      val wasActive = repository.archiveMedication(medicationId)
+      onArchived(wasActive)
+    }
+  }
+
+  fun unarchiveMedication(
+    medicationId: Long,
+    restoreActive: Boolean = true,
+    onRestored: () -> Unit = {},
+  ) {
+    viewModelScope.launch {
+      repository.unarchiveMedication(medicationId, restoreActive = restoreActive)
+      onRestored()
+    }
+  }
+
   companion object {
+    fun filterMedications(
+      meds: List<MedicationWithSchedules>,
+      filter: MedFilter,
+    ): List<MedicationWithSchedules> = meds.filter { item ->
+      val med = item.medication
+      when (filter) {
+        MedFilter.ACTIVE -> !med.isArchived && med.isActive
+        MedFilter.PAUSED -> !med.isArchived && !med.isActive
+        MedFilter.ARCHIVED -> med.isArchived
+      }
+    }
+
     fun factory(repository: MedNoticeRepository): ViewModelProvider.Factory =
       object : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")

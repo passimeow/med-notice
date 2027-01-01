@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.math.PI
@@ -77,6 +78,7 @@ fun <T> ExpressiveConnectedButtonGroup(
   selected: T,
   onSelect: (T) -> Unit,
   modifier: Modifier = Modifier,
+  fillMaxWidth: Boolean = false,
 ) {
   val spatialSpec = MedNoticeExpressiveMotion.fastSpatialSpec<Dp>()
   val colorSpec = MedNoticeExpressiveMotion.fastEffectsSpec<Color>()
@@ -131,14 +133,17 @@ fun <T> ExpressiveConnectedButtonGroup(
         shape = shape,
         color = containerColor,
         contentColor = contentColor,
-        modifier = Modifier
+        modifier = (if (fillMaxWidth) Modifier.weight(1f) else Modifier)
           .clip(shape)
           .clickable { onSelect(option.value) },
       ) {
         Row(
-          modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+          modifier = Modifier.padding(
+            horizontal = if (fillMaxWidth) 10.dp else 14.dp,
+            vertical = 9.dp,
+          ),
           verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
+          horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
         ) {
           if (option.icon != null) {
             Icon(
@@ -153,6 +158,9 @@ fun <T> ExpressiveConnectedButtonGroup(
             style = MaterialTheme.typography.labelLarge,
             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
             color = contentColor,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
           )
         }
       }
