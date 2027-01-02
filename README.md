@@ -1,10 +1,14 @@
 <div align="center">
 
-# Med Notice
+<a href="https://github.com/passimeow/med-notice/releases/latest">
+  <img src="docs/banner.png" alt="Med Notice — Privacy-First Android Medication Tracker & Reminders" width="100%" />
+</a>
 
-**Privacy-first Android medication reminder, injectable rotation tracker, and dose history calendar.**
+<br /><br />
 
-[![Latest Release](https://img.shields.io/github/v/release/passimeow/med-notice?style=for-the-badge&color=006A6A&label=Latest%20APK)](https://github.com/passimeow/med-notice/releases/latest)
+**Material 3 Expressive Android medication reminder, injectable site rotation tracker, home screen widget, dose history calendar, and private backup & restore.**
+
+[![Latest Release](https://img.shields.io/github/v/release/passimeow/med-notice?style=for-the-badge&color=006773&label=Latest%20APK)](https://github.com/passimeow/med-notice/releases/latest)
 [![Android](https://img.shields.io/badge/Android-8.0%2B%20(API%2026)-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/passimeow/med-notice/releases/latest)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.3-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)](https://kotlinlang.org)
 [![Jetpack Compose](https://img.shields.io/badge/Material%203-Expressive-4285F4?style=for-the-badge&logo=jetpackcompose&logoColor=white)](https://developer.android.com/compose)
@@ -21,7 +25,7 @@
 
 ---
 
-**Med Notice** is a clean, native Android application designed to make daily medications, as-needed (PRN) pain relievers, and weekly injectables effortless to stay on top of—without accounts, subscriptions, ads, or cloud tracking.
+**Med Notice** is a clean, native Android application built with Material 3 Expressive that makes daily medications, as-needed (PRN) pain relievers, weekly injectables, archiving, and device-to-device backups effortless—without accounts, subscriptions, ads, or cloud tracking.
 
 ## Screenshots
 
